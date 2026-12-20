@@ -1,0 +1,31 @@
+game:
+  case_file: data/case_01.json
+  persona_file: data/persona_cold_planner.json
+  max_days: 5
+  slot_length_minutes: 480  # 每個敘事時段 8 小時。
+  max_actions_per_slot: 3
+  max_talk_turns_per_session: 8
+  talk_followup_time_cost_minutes: 5
+  max_memory_summaries: 3
+  memory_enabled: true
+  planning_enabled: true
+  max_recent_events: 20
+  snapshot_every_action: true
+  crisis_keywords:
+    - "我想自殺"
+    - "我要自殺"
+    - "想結束生命"
+    - "不想活了"
+    - "自殘"
+
+llm:
+  provider: "openai_compatible" # 改回 "stub" 即可離線執行，不需 API Key。
+  model: "deepseek-flash"
+  base_url: "https://api.deepseek.com"
+  timeout_seconds: 60
+  temperature: 0.7
+  max_retries: 1
+  prefer_json_schema: false # DeepSeek 只支援 json_object，不支援 strict json_schema。
+  extra_body:
+    thinking:
+      type: "disabled" # 關閉思考模式：遊戲每步都要呼叫，速度優先。

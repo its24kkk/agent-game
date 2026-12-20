@@ -1,0 +1,575 @@
+{
+  "case_id": "case_01",
+  "title": "灰墙之后",
+  "opening": "你以悬赏刑警的身份追查两宗多年未破的旧案。你循着一条匿名线索来到郊外住宅，醒来时已身处一间改作护理房的旧屋。自称护理师的沈远告诉你，暴雨冲毁了通往公路的桥，通讯也时断时续；他建议你等天气好转再离开。你记得自己并非意外来到这里。沈远似乎知道你在调查什么，却始终维持着礼貌而克制的态度。五天后，他计划转移并清理住宅。你可以调查房屋、与他交谈、建立或破坏关系、寻找出口、联络外界，或尝试任何合乎场景的办法。你的目标是活着离开，并尽可能带走足以揭示真相的证据。",
+  "truth": {
+    "killer_name": "沈远",
+    "killer_persona": "cold_planner",
+    "past_cases": [
+      {
+        "id": "P1",
+        "victim": "林知夏",
+        "year": 2021,
+        "method": "利用清洁剂掩盖现场痕迹"
+      },
+      {
+        "id": "P2",
+        "victim": "周闻",
+        "year": 2023,
+        "method": "伪造意外并转移关键物证"
+      }
+    ],
+    "claim_truth": {
+      "is_nurse": false,
+      "house_is_care_facility": false,
+      "never_met_past_victims": false
+    }
+  },
+  "map": {
+    "rooms": {
+      "cell": [
+        "hall"
+      ],
+      "hall": [
+        "cell",
+        "kitchen",
+        "study",
+        "basement",
+        "exit"
+      ],
+      "kitchen": [
+        "hall"
+      ],
+      "study": [
+        "hall"
+      ],
+      "basement": [
+        "hall",
+        "exit"
+      ],
+      "exit": [
+        "hall",
+        "basement"
+      ]
+    },
+    "locked_doors": [
+      "study",
+      "basement",
+      "exit"
+    ]
+  },
+  "clues": [
+    {
+      "id": "C01",
+      "room": "study",
+      "proves": "identity",
+      "type": "physical",
+      "score": 3,
+      "portable": true,
+      "destroyable": false,
+      "description": "一枚留有沈远特殊指纹纹路的旧式金属钥匙扣，和旧案封存照片中的物件完全吻合。",
+      "condition": "study_searched",
+      "discovery_dc": 10,
+      "aliases": [
+        "钥匙扣",
+        "金属钥匙扣",
+        "金屬鑰匙扣",
+        "钥匙圈",
+        "舊鑰匙扣"
+      ]
+    },
+    {
+      "id": "C02",
+      "room": "study",
+      "proves": "identity",
+      "type": "indirect",
+      "score": 2,
+      "portable": false,
+      "destroyable": true,
+      "description": "一张被撕去抬头的排班表，显示沈远曾在案发日期出现在现场附近。",
+      "condition": "study_searched",
+      "discovery_dc": 10,
+      "aliases": [
+        "排班表",
+        "班表"
+      ]
+    },
+    {
+      "id": "C03",
+      "room": "study",
+      "proves": "identity",
+      "type": "testimony",
+      "score": 1,
+      "portable": true,
+      "destroyable": false,
+      "description": "录音笔里一段含糊的自述，声音特征与沈远一致。",
+      "condition": "study_searched",
+      "discovery_dc": 10,
+      "aliases": [
+        "录音笔",
+        "錄音筆",
+        "录音",
+        "錄音",
+        "自述录音"
+      ]
+    },
+    {
+      "id": "C04",
+      "room": "kitchen",
+      "proves": "method",
+      "type": "physical",
+      "score": 3,
+      "portable": true,
+      "destroyable": false,
+      "description": "密封样本中的清洁剂残留，与旧案现场检出的特殊配方一致。",
+      "condition": "kitchen_searched",
+      "discovery_dc": 10,
+      "aliases": [
+        "清洁剂",
+        "清潔劑",
+        "样本",
+        "樣本",
+        "清洁剂残留"
+      ]
+    },
+    {
+      "id": "C05",
+      "room": "kitchen",
+      "proves": "method",
+      "type": "indirect",
+      "score": 2,
+      "portable": false,
+      "destroyable": true,
+      "description": "采购记录显示案发前后曾大量购入同一批清洁用品。",
+      "condition": "kitchen_searched",
+      "discovery_dc": 10,
+      "aliases": [
+        "采购记录",
+        "採購記錄",
+        "采购单",
+        "採購單"
+      ]
+    },
+    {
+      "id": "C06",
+      "room": "kitchen",
+      "proves": "method",
+      "type": "testimony",
+      "score": 1,
+      "portable": true,
+      "destroyable": false,
+      "description": "一段语音备忘录提到清理痕迹的具体步骤。",
+      "condition": "kitchen_searched",
+      "discovery_dc": 10,
+      "aliases": [
+        "语音备忘录",
+        "語音備忘錄",
+        "备忘录",
+        "備忘錄"
+      ]
+    },
+    {
+      "id": "C07",
+      "room": "study",
+      "proves": "link_past_case",
+      "type": "physical",
+      "score": 3,
+      "portable": true,
+      "destroyable": false,
+      "description": "旧案现场照片背面有一组手写编号，与沈远私人档案中的编号完全一致。",
+      "condition": "study_searched",
+      "discovery_dc": 10,
+      "aliases": [
+        "照片",
+        "旧案照片",
+        "舊案照片",
+        "照片背面",
+        "手写编号",
+        "手寫編號"
+      ]
+    },
+    {
+      "id": "C08",
+      "room": "basement",
+      "proves": "link_past_case",
+      "type": "indirect",
+      "score": 2,
+      "portable": false,
+      "destroyable": true,
+      "description": "地下室墙上的时间线把两宗旧案与这栋住宅联系起来。",
+      "condition": "basement_searched",
+      "discovery_dc": 10,
+      "aliases": [
+        "时间线",
+        "時間線",
+        "墙上时间线",
+        "牆上時間線"
+      ]
+    },
+    {
+      "id": "C09",
+      "room": "basement",
+      "proves": "link_past_case",
+      "type": "testimony",
+      "score": 1,
+      "portable": true,
+      "destroyable": false,
+      "description": "一封未寄出的信提到了第一宗旧案受害者的名字。",
+      "condition": "basement_searched",
+      "discovery_dc": 10,
+      "aliases": [
+        "信",
+        "信件",
+        "未寄出的信"
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "K_STUDY",
+      "name": "书房钥匙",
+      "room": "kitchen",
+      "item_type": "key",
+      "opens": [
+        "study"
+      ],
+      "description": "一把小型黄铜钥匙。",
+      "discovery_dc": 10
+    },
+    {
+      "id": "K_BASEMENT",
+      "name": "地下室钥匙",
+      "room": "study",
+      "item_type": "key",
+      "opens": [
+        "basement"
+      ],
+      "description": "一把带有磨损编号的铁钥匙。",
+      "discovery_dc": 10
+    },
+    {
+      "id": "K_EXIT",
+      "name": "出口钥匙",
+      "room": "basement",
+      "item_type": "key",
+      "opens": [
+        "exit"
+      ],
+      "description": "一把挂在配电箱内侧的备用钥匙。",
+      "discovery_dc": 10
+    },
+    {
+      "id": "I_PIN",
+      "name": "金属别针",
+      "room": "kitchen",
+      "item_type": "defense",
+      "opens": [],
+      "description": "可以在危急时刻争取一次反抗机会。",
+      "discovery_dc": 10
+    },
+    {
+      "id": "I_BADGE",
+      "name": "警徽碎片",
+      "room": "cell",
+      "item_type": "police",
+      "opens": [],
+      "description": "藏在床板夹层里的警徽碎片。",
+      "discovery_dc": 10
+    }
+  ],
+  "conviction_points": {
+    "identity": 3,
+    "method": 3,
+    "link_past_case": 3
+  },
+  "fake_identity": {
+    "name": "沈远",
+    "job": "护理师",
+    "cover_story": "受雇照看一位长期卧床的住户，最近暫時留在住宅內。",
+    "facts": [
+      "说话克制",
+      "熟悉住宅结构",
+      "不愿谈及过去的雇主"
+    ]
+  },
+  "escape_routes": [
+    {
+      "id": "example_key_route",
+      "route_type": "physical_escape",
+      "description": "示例：寻找钥匙、撬锁或利用工具打开正门。路线仅作启发，并非唯一解。",
+      "max_actions": 45,
+      "requirements": {
+        "illustrative_only": true
+      }
+    },
+    {
+      "id": "example_social_route",
+      "route_type": "social_escape",
+      "description": "示例：与沈远谈判、建立信任或利用他的掩护需求，让他提出带你离开的安排。路线仅作启发，并非唯一解。",
+      "max_actions": 45,
+      "requirements": {
+        "illustrative_only": true
+      }
+    }
+  ],
+  "max_days": 5,
+  "slots": [
+    "morning",
+    "afternoon",
+    "evening"
+  ],
+  "public_brief": [
+    "時間壓力：五天後凶手計畫轉移並清理住宅。每天分上午、下午、晚上三個時段。",
+    "行動額度：每個時段最多三次主要行動；第三次行動結算後自動進入下一時段。",
+    "連續對話：同一場景內與沈遠連續交談最多八輪，整段只計一次主要行動；切換到其他行動、離開場景或時段結束後重新計算。",
+    "核心目標：活著離開住宅；是否完成指控取決於你掌握的證據。",
+    "行動自由：示例動作不是封閉選單。你可以自由描述交涉、觀察、潛行、拆解、組合環境材料或其他合理行動。",
+    "逃脫判定：未預設的逃脫方案也可以嘗試；系統會依現場條件進行能力檢定，可能成功，也可能失敗並產生後果。",
+    "信息邊界：你只知道親眼看到、聽到或調查發現的事實；凶手也只能依據他能觀察到的內容判斷。"
+  ],
+  "scene_descriptions": {
+    "cell": "一間被改作護理房的狹小房間。床墊很薄，床板邊緣有一道不自然的縫隙；窗框被木條和舊式固定栓封住，牆體有些年久失修。床單、床架和幾塊鬆動磚塊都可能被利用，但能否形成有效工具或出口，需要實際嘗試。空氣裡有消毒水和潮濕木頭的氣味。",
+    "hall": "住宅中央的走廊兼門廳。通往廚房、書房、地下室和正門的門都在這裡。牆上掛著一只停走的鐘，角落有一部老式座機，附近可見家具與部分外露電線；凶手常在這裡活動。",
+    "kitchen": "廚房收拾得過分整齊。清潔用品按標籤排列，水槽旁有一疊採購單，抽屜裡似乎放著一把小鑰匙。餐具、櫃子、水管和清潔工具都在視線範圍內；靠後院的一扇窄門被櫃子擋住了一部分。",
+    "study": "書房像臨時檔案室。桌面沒有灰塵，柜子里却有几处被匆忙清空的痕迹。书架、金属文件柜、窗框和电线都可以进一步检查；窗户老旧，锁扣有明显磨损，书架后方可能藏着不愿被人看到的东西。",
+    "basement": "地下室潮濕、昏暗，牆上釘著一條手繪時間線。配電箱旁堆著工具和舊家具，角落有一段舊繩索、幾根裸露管線和幾塊鬆動磚塊；地面深處有一塊與周圍不同的檢修蓋板，牆邊還有一條狹窄排水溝。這些材料能否被組合成新的出口，取決於你的方法與檢定結果。",
+    "exit": "正门外是一段狭窄的门廊。雨声近得像在耳边，通往公路的方向一片漆黑。"
+  },
+  "interactables": [
+    {
+      "id": "cell_window",
+      "room": "cell",
+      "name": "護理房窗戶",
+      "aliases": [
+        "窗戶",
+        "窗框",
+        "窗栓",
+        "鐵窗",
+        "窗欄",
+        "cell window"
+      ],
+      "description": "窗框和固定栓老舊，牆體也有裂縫；可以嘗試拆除固定件或擴大縫隙。",
+      "skill": "dexterity",
+      "difficulty": 18,
+      "success_flag": "cell_window_escape",
+      "success_message": "你拆開了老舊固定栓，窗框一側鬆動，勉強能讓一個人側身出去。外面是濕滑的排水坡。",
+      "failure_message": "固定栓只鬆了一點，窗框仍無法推開。牆灰落了一地，動靜比你預想的大。",
+      "time_cost_minutes": 25,
+      "noisy": true
+    },
+    {
+      "id": "kitchen_backdoor",
+      "room": "kitchen",
+      "name": "廚房後門",
+      "aliases": [
+        "後門",
+        "厨房後門",
+        "廚房後門",
+        "側門",
+        "后门",
+        "kitchen backdoor"
+      ],
+      "description": "通往後院的窄門被櫃子和雜物擋住，門鎖從內側看起來並不複雜。",
+      "skill": "dexterity",
+      "difficulty": 15,
+      "success_flag": "kitchen_backdoor_escape",
+      "success_message": "你挪開擋路的櫃子並處理了門鎖。後門通向一條被雨水沖刷的窄道。",
+      "failure_message": "櫃子卡在地板邊緣，門鎖也沒有鬆動。移動家具的聲音在廚房裡迴盪。",
+      "time_cost_minutes": 20,
+      "noisy": true
+    },
+    {
+      "id": "study_lock",
+      "room": "hall",
+      "name": "書房門鎖",
+      "aliases": [
+        "書房門",
+        "書房鎖",
+        "書房門鎖",
+        "study lock"
+      ],
+      "description": "老式門鎖，鎖芯磨損但仍可操作。",
+      "skill": "dexterity",
+      "difficulty": 13,
+      "success_flag": "study_lock_open",
+      "success_message": "你花了一些時間摸清鎖芯結構，門鎖發出一聲輕響。書房門打開了。",
+      "failure_message": "工具滑脫，鎖芯沒有轉動。聲音在走廊裡顯得格外清楚。",
+      "time_cost_minutes": 12,
+      "unlocks_door": "study",
+      "noisy": true
+    },
+    {
+      "id": "basement_lock",
+      "room": "hall",
+      "name": "地下室門鎖",
+      "aliases": [
+        "地下室門",
+        "地下室鎖",
+        "地下室門鎖",
+        "basement lock"
+      ],
+      "description": "比書房門更厚重的鎖具。",
+      "skill": "dexterity",
+      "difficulty": 15,
+      "success_flag": "basement_lock_open",
+      "success_message": "你找到鎖具的受力點，門鎖終於鬆開。地下室門可以推開了。",
+      "failure_message": "鎖具沒有鬆動，反而發出刺耳的金屬摩擦聲。",
+      "time_cost_minutes": 18,
+      "unlocks_door": "basement",
+      "noisy": true
+    },
+    {
+      "id": "front_lock",
+      "room": "hall",
+      "name": "正門鎖",
+      "aliases": [
+        "正門",
+        "大門",
+        "前門",
+        "門鎖",
+        "門栓",
+        "front door"
+      ],
+      "description": "正門有一道老式機械鎖和額外的內側插銷。",
+      "skill": "dexterity",
+      "difficulty": 16,
+      "success_flag": "front_door_unlocked",
+      "success_message": "你成功處理了鎖芯和插銷。正門可以打開了。",
+      "failure_message": "門鎖沒有打開，金屬碰撞聲卻足以讓屋內的人注意到。",
+      "time_cost_minutes": 20,
+      "unlocks_door": "exit",
+      "noisy": true
+    },
+    {
+      "id": "study_window",
+      "room": "study",
+      "name": "書房窗戶",
+      "aliases": [
+        "窗戶",
+        "窗框",
+        "窗鎖",
+        "玻璃",
+        "study window"
+      ],
+      "description": "窗框老舊，外側有固定木條；可以嘗試拆除或尋找其他開啟方式。",
+      "skill": "dexterity",
+      "difficulty": 15,
+      "success_flag": "study_window_escape",
+      "success_message": "木條被你逐一鬆開，窗扇終於能推動。窗外是一段不高的斜坡，可以作為離開住宅的路線。",
+      "failure_message": "窗框比想像中牢固。你弄出了一些聲響，但還沒有打開出口。",
+      "time_cost_minutes": 25,
+      "noisy": true
+    },
+    {
+      "id": "service_hatch",
+      "room": "basement",
+      "name": "地下室檢修口",
+      "aliases": [
+        "檢修口",
+        "通風口",
+        "維修通道",
+        "管道蓋板",
+        "地板蓋板",
+        "service hatch"
+      ],
+      "description": "配電箱旁的檢修蓋板似乎通向住宅外牆附近的排水維修通道。",
+      "skill": "dexterity",
+      "difficulty": 13,
+      "success_flag": "service_hatch_escape",
+      "success_message": "你移開蓋板，發現下面有一條狹窄但可以通行的維修通道。",
+      "failure_message": "蓋板卡得很緊，你暫時沒有足夠的支點將它移開。",
+      "time_cost_minutes": 20,
+      "noisy": false
+    },
+    {
+      "id": "landline",
+      "room": "hall",
+      "name": "老式座機",
+      "aliases": [
+        "座機",
+        "電話",
+        "電話線",
+        "老電話",
+        "landline"
+      ],
+      "description": "老式座機接著一條被重新接過的電話線，線路狀態不明。",
+      "skill": "reasoning",
+      "difficulty": 12,
+      "success_flag": "outside_contact",
+      "success_message": "你找到線路接點並接通了外部通訊。對方答應派人前來，但需要一些時間。",
+      "failure_message": "電話裡只有斷續的雜音。你還不能確定線路是故障，還是有人動過手腳。",
+      "time_cost_minutes": 12,
+      "noisy": false
+    },
+    {
+      "id": "power_panel",
+      "room": "basement",
+      "name": "配電箱",
+      "aliases": [
+        "配電箱",
+        "電箱",
+        "電閘",
+        "總閘",
+        "power panel"
+      ],
+      "description": "配電箱的標籤被撕掉一半，幾條線路通往不同房間。",
+      "skill": "reasoning",
+      "difficulty": 13,
+      "success_flag": "power_cut",
+      "success_message": "你辨認出住宅的主要線路，成功切斷部分電源。屋內的燈光暗了下來，某些電子設備也停止運作。",
+      "failure_message": "線路標記太混亂，你沒有找到安全的切斷方式。",
+      "time_cost_minutes": 15,
+      "noisy": false
+    }
+  ],
+  "day_transition_texts": {
+    "2": "第二天清晨，雨勢稍微減弱，但通往公路的橋仍未恢復通行。夜裡有人動過門廳的物品；你開始意識到，沈遠也在根據你的行動重新安排這棟房子。",
+    "3": "第三天，住宅裡出現了更多與舊案有關的細節。沈遠對你的問題變得更謹慎，但他是否察覺你的真實目的，仍取決於此前的互動。",
+    "4": "第四天，天氣與外部交通仍不穩定。屋內有些物品被重新整理，沈遠開始更積極地控制住宅中的風險；他採取何種方式，會受到你的調查和關係變化影響。",
+    "5": "第五天，沈遠原本的轉移與清理計畫進入最後階段。行李、證物和住宅出入口都可能成為新的變數。局勢已經緊迫，但具體走向仍由你此前的行動和他的判斷共同決定。"
+  },
+  "environmental_features": {
+    "cell": [
+      "床單",
+      "床架",
+      "松動磚塊",
+      "窗框",
+      "排水口"
+    ],
+    "hall": [
+      "座機",
+      "電線",
+      "家具",
+      "老式門鎖",
+      "停走的鐘"
+    ],
+    "kitchen": [
+      "餐具",
+      "清潔工具",
+      "櫃子",
+      "水管",
+      "後門"
+    ],
+    "study": [
+      "書架",
+      "金屬文件櫃",
+      "窗框",
+      "電線",
+      "木板"
+    ],
+    "basement": [
+      "舊繩索",
+      "裸露管線",
+      "檢修蓋板",
+      "排水溝",
+      "工具箱",
+      "舊木箱",
+      "松動磚塊"
+    ],
+    "exit": [
+      "門廊欄杆",
+      "排水管",
+      "碎石路"
+    ]
+  }
+}

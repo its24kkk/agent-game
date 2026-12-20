@@ -1,0 +1,25 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.py[cod]
+
+runs/*
+!runs/.gitkeep
+runs_test/
+
+samples/*
+!samples/.gitkeep
+!samples/eval_summary.csv
+!samples/gameplay_validation.md
+!samples/gameplay_validation_summary.csv
+!samples/replay_key_route.md
+!samples/replay_social_route.md
+!samples/replay_offscreen.md
+
+# Local secrets, OS metadata and backup copies
+.env.*
+!.env.example
+*.bak
+.DS_Store

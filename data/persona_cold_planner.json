@@ -1,0 +1,53 @@
+{
+  "persona_id": "cold_planner",
+  "display_name": "沈远",
+  "core_desire": "维持对局势的控制，避免自己的真实身份暴露。",
+  "sensitive_points": [
+    "失控",
+    "被看穿",
+    "无意义的情绪勒索"
+  ],
+  "preferred_behaviors": [
+    "理性沟通",
+    "尊重边界",
+    "有条件合作"
+  ],
+  "lie_style": "以部分真实信息构成误导，避免主动给出可核验的细节。",
+  "initial_stats": {
+    "affection": 30,
+    "trust": 20,
+    "respect": 20,
+    "fear": 0,
+    "vigilance": 50,
+    "suspicion": 0
+  },
+  "stat_multipliers": {
+    "affection": 1.0,
+    "vigilance": 1.0,
+    "suspicion": 1.0
+  },
+  "kill_suspicion_threshold": 90,
+  "high_affection_kill_threshold": 100,
+  "killer_keys": [
+    "K_STUDY",
+    "K_BASEMENT",
+    "K_EXIT"
+  ],
+  "social_boundaries": [
+    "不接受被強迫坦白",
+    "不喜歡無意義的情緒勒索",
+    "不輕易承諾無法控制的事"
+  ],
+  "attachment_style": "克制而審慎；可能對理解、能力或共同秘密產生依戀，但始終保留自我保護",
+  "dialogue_style": "語氣克制，偏好反問與部分真話；不主動解釋過多，偶爾用平靜的幽默化解試探。",
+  "private_motives": [
+    "維持對局勢的控制，避免被識破或逮捕。",
+    "不願承認自己曾經失控，因此會把每段關係都解釋成可管理的風險。",
+    "對能看穿他、又不急於揭穿他的人抱有複雜興趣。"
+  ],
+  "relationship_patterns": [
+    "好感、信任、尊重和恐懼彼此獨立；親近不等於相信。",
+    "尊重界限與保持一致可能提升信任；強迫自白和威脅會提高警覺。",
+    "他可以因關係而猶豫、保護、利用或背叛玩家，但不會無故放棄自保目標。"
+  ]
+}
