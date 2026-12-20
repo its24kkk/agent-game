@@ -67,7 +67,7 @@
       "score": 3,
       "portable": true,
       "destroyable": false,
-      "description": "一枚留有沈远特殊指纹纹路的旧式金属钥匙扣，和旧案封存照片中的物件完全吻合。",
+      "description": "一枚留有沈远特殊指纹纹路的旧式金属钥匙扣，和旧案封存照片中的物件完全吻合。 鑰匙扣位於書架較高一層。",
       "condition": "study_searched",
       "discovery_dc": 10,
       "aliases": [
@@ -76,7 +76,8 @@
         "金屬鑰匙扣",
         "钥匙圈",
         "舊鑰匙扣"
-      ]
+      ],
+      "direct_reach_min_cm": 170
     },
     {
       "id": "C02",
@@ -273,7 +274,7 @@
       "room": "cell",
       "item_type": "police",
       "opens": [],
-      "description": "藏在床板夹层里的警徽碎片。",
+      "description": "一小块断裂的金属警徽，边缘不完整，能辨认出警徽的部分纹样；仅凭碎片无法确定所属人员。",
       "discovery_dc": 10
     }
   ],
@@ -321,7 +322,7 @@
   "public_brief": [
     "時間壓力：五天後凶手計畫轉移並清理住宅。每天分上午、下午、晚上三個時段。",
     "行動額度：每個時段最多三次主要行動；第三次行動結算後自動進入下一時段。",
-    "連續對話：同一場景內與沈遠連續交談最多八輪，整段只計一次主要行動；切換到其他行動、離開場景或時段結束後重新計算。",
+    "連續社交：與沈遠的交談、自然肢體互動最多八輪，整段只計一次主要行動。每晚可私人整理案件、休息或嘗試一次額外行動。",
     "核心目標：活著離開住宅；是否完成指控取決於你掌握的證據。",
     "行動自由：示例動作不是封閉選單。你可以自由描述交涉、觀察、潛行、拆解、組合環境材料或其他合理行動。",
     "逃脫判定：未預設的逃脫方案也可以嘗試；系統會依現場條件進行能力檢定，可能成功，也可能失敗並產生後果。",
@@ -335,6 +336,449 @@
     "basement": "地下室潮濕、昏暗，牆上釘著一條手繪時間線。配電箱旁堆著工具和舊家具，角落有一段舊繩索、幾根裸露管線和幾塊鬆動磚塊；地面深處有一塊與周圍不同的檢修蓋板，牆邊還有一條狹窄排水溝。這些材料能否被組合成新的出口，取決於你的方法與檢定結果。",
     "exit": "正门外是一段狭窄的门廊。雨声近得像在耳边，通往公路的方向一片漆黑。"
   },
+  "room_observations": {
+    "cell": {
+      "detail": "你沿著床架仔細打量：床板邊緣有一道不自然的縫隙，並非普通的板材接合處。窗框上的木條靠舊式固定栓固定，牆角還有鬆動的磚塊。",
+      "lead": "床板縫隙值得進一步搜索；窗框與鬆動磚塊也可能成為脫困的突破口。這個縫隙本身並不是可指認兇手的物證。",
+      "unsuccessful_detail": "你打量薄床墊、封住的窗戶和老舊牆面，只聞到淡淡的消毒水與潮濕木頭氣味。"
+    },
+    "hall": {
+      "detail": "停走的鐘沒有提供可靠的時間資訊，走廊角落的老式座機仍在原位，附近露出一段電線。從這裡可以通往廚房、書房、地下室和正門。",
+      "lead": "座機或許是與外界取得聯繫的機會；先檢查它是否能使用。其他房間也值得逐一調查。",
+      "unsuccessful_detail": "你望過走廊與門廳，幾扇門、家具和牆上的鐘都沒有呈現出可確認的異常。"
+    },
+    "kitchen": {
+      "detail": "你注意到水槽旁的採購單和整齊排列的清潔用品。後院窄門的一部分被櫃子擋住，並非完全沒有通往屋外的路徑。",
+      "lead": "可以仔細查閱採購單，再搜索抽屜與清潔用品附近；後門則是另一個值得評估的出口。",
+      "unsuccessful_detail": "你看見排列整齊的餐具、水槽、櫃子與日常清潔用品。",
+      "visible_clue_ids": [
+        "C05"
+      ]
+    },
+    "study": {
+      "detail": "書房桌面雖然乾淨，文件櫃卻有幾處被匆忙清空的痕跡。書架後方與櫃內仍有可以仔細查看的空間，窗戶鎖扣有磨損。",
+      "lead": "有人可能整理過檔案，但這還只是推測。進一步搜索文件櫃與書架，才能確認是否留下和舊案有關的證據。",
+      "unsuccessful_detail": "你看過桌面、書架、金屬文件櫃和老舊窗戶，還無法確認它們與案件的關係。"
+    },
+    "basement": {
+      "detail": "你看清牆上釘著一條手繪時間線。配電箱附近散放工具，地面深處的檢修蓋板與周圍地面不同；牆邊有一條狹窄排水溝。",
+      "lead": "時間線值得仔細閱讀並與舊案核對；檢修蓋板和排水溝也值得進一步調查。",
+      "unsuccessful_detail": "昏暗的地下室裡堆著工具與舊家具，潮氣使視線受到影響。",
+      "visible_clue_ids": [
+        "C08"
+      ]
+    },
+    "exit": {
+      "detail": "你看清門廊外通往公路的方向，以及沿屋外延伸的排水管；雨勢仍使遠處難以辨認。",
+      "lead": "這裡沒有新的案情證據，但可以評估離開住宅後的方向及外界聯繫。",
+      "unsuccessful_detail": "雨水打在窄門廊和碎石路上，遠處一片漆黑。"
+    }
+  },
+  "fixture_groups": [["cell_bed_gap", "cell_bedding"]],
+  "investigation_targets": [
+    {
+      "id": "cell_bed_gap",
+      "room": "cell",
+      "name": "床板的縫隙",
+      "aliases": [
+        "不自然的縫隙",
+        "不自然縫隙",
+        "縫隙",
+        "床板",
+        "床底",
+        "床架",
+        "缝隙",
+        "床板夹层"
+      ],
+      "public_description": "床板邊緣的接合處不太自然。",
+      "detail": "你看清床板接合處內側的夾層，這裡與普通床架的結構不同。",
+      "lead": "若辨認出可攜帶物品，可以嘗試取出並確認用途。",
+      "unsuccessful_detail": "你從不同角度看向床板接合處，裡面光線很暗，暫時看不清是否藏有東西。",
+      "clue_ids": [],
+      "item_ids": [
+        "I_BADGE"
+      ],
+      "visible_clue_ids": [],
+      "visible_item_ids": [
+        "I_BADGE"
+      ],
+      "difficulty": 10
+    },
+    {
+      "id": "cell_bedding",
+      "room": "cell",
+      "name": "床墊與床單",
+      "aliases": [
+        "床單",
+        "床墊",
+        "床褥",
+        "床鋪",
+        "床铺",
+        "床垫"
+      ],
+      "public_description": "薄床墊和床單。",
+      "detail": "床單有些磨損，但仍可作為材料；床墊沒有可辨認的案件痕跡。",
+      "lead": "這些物件可能有工具價值，不是案件證據。",
+      "unsuccessful_detail": "你查看床墊與床單，沒有看到明顯異常。",
+      "clue_ids": [],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "cell_window_detail",
+      "room": "cell",
+      "name": "窗框與固定栓",
+      "aliases": [
+        "窗戶",
+        "窗框",
+        "窗栓",
+        "固定栓",
+        "窗欄",
+        "窗户"
+      ],
+      "public_description": "窗框被木條封住。",
+      "detail": "固定栓與窗框接合處已有磨損，但目前仍阻止窗戶開啟。",
+      "lead": "可另行嘗試與窗戶互動；這不是案情物證。",
+      "unsuccessful_detail": "你看到木條與窗框，還無法判斷是否能打開。",
+      "clue_ids": [],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "cell_wall",
+      "room": "cell",
+      "name": "牆角與磚塊",
+      "aliases": [
+        "牆角",
+        "磚塊",
+        "牆面",
+        "墙角",
+        "砖块"
+      ],
+      "public_description": "牆體有些年久失修。",
+      "detail": "牆角幾塊磚與周圍接合不緊，可能被用作工具材料。",
+      "lead": "沒有可確認的案件證據。",
+      "unsuccessful_detail": "你看到潮濕的牆面與舊磚。",
+      "clue_ids": [],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "hall_phone_detail",
+      "room": "hall",
+      "name": "老式座機",
+      "aliases": [
+        "座機",
+        "電話",
+        "電話線",
+        "電線",
+        "座机",
+        "电话",
+        "电线"
+      ],
+      "public_description": "門廳有一部老式座機。",
+      "detail": "座機附近可見外露電線；僅從外觀還不能確定線路是否連通。",
+      "lead": "可進一步測試或嘗試接通外界。",
+      "unsuccessful_detail": "你看過座機外殼，無法判斷可否使用。",
+      "clue_ids": [],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "hall_clock",
+      "room": "hall",
+      "name": "停走的鐘",
+      "aliases": [
+        "鐘",
+        "時鐘",
+        "挂钟",
+        "時鐘",
+        "钟"
+      ],
+      "public_description": "牆上的鐘停走了。",
+      "detail": "鐘面顯示的時間已不再前進，不能用來確認實際時間。",
+      "lead": "目前無法從鐘面推得案件時間。",
+      "unsuccessful_detail": "你看了看鐘面，沒有發現具有案件價值的資訊。",
+      "clue_ids": [],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "kitchen_receipts",
+      "room": "kitchen",
+      "name": "採購單",
+      "aliases": [
+        "採購單",
+        "採購記錄",
+        "采购单",
+        "采购记录",
+        "收據",
+        "單據"
+      ],
+      "public_description": "水槽旁放著採購單。",
+      "detail": "採購日期與品項清楚，可以和線人提供的舊案資訊核對。",
+      "lead": "保留採購記錄，後續將它與其他證據比對。",
+      "unsuccessful_detail": "你翻看採購單，暫時沒有辨認出有用的品項。",
+      "clue_ids": [
+        "C05"
+      ],
+      "item_ids": [],
+      "visible_clue_ids": [
+        "C05"
+      ],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "kitchen_cleaners",
+      "room": "kitchen",
+      "name": "清潔用品區",
+      "aliases": [
+        "清潔用品",
+        "清潔劑",
+        "清洁用品",
+        "清洁剂",
+        "水槽",
+        "樣本",
+        "样本"
+      ],
+      "public_description": "清潔用品整齊排列。",
+      "detail": "標籤可供核對，附近有可進一步檢驗的材料。",
+      "lead": "需搜索才能取得可供比對的樣本。",
+      "unsuccessful_detail": "你只看見日常清潔用品。",
+      "clue_ids": [
+        "C04"
+      ],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "kitchen_drawer",
+      "room": "kitchen",
+      "name": "廚房抽屜",
+      "aliases": [
+        "抽屜",
+        "抽屉",
+        "櫃內",
+        "櫃子內"
+      ],
+      "public_description": "廚房有可檢查的抽屜。",
+      "detail": "抽屜內部可能放有零星小物，近看才能辨認。",
+      "lead": "如果發現物品，還需要取走才會進入背包。",
+      "unsuccessful_detail": "你未能從抽屜確認新的物品。",
+      "clue_ids": [],
+      "item_ids": [
+        "K_STUDY",
+        "I_PIN"
+      ],
+      "visible_clue_ids": [],
+      "visible_item_ids": [
+        "K_STUDY"
+      ],
+      "difficulty": 10
+    },
+    {
+      "id": "kitchen_memo",
+      "room": "kitchen",
+      "name": "料理台與文件堆",
+      "aliases": [
+        "語音備忘錄",
+        "语音备忘录",
+        "備忘錄",
+        "料理台",
+        "文件堆"
+      ],
+      "public_description": "料理區有可進一步搜尋的雜物。",
+      "detail": "需要逐一查找才能確定是否有可播放的紀錄。",
+      "lead": "找到紀錄後可與其他線索交叉比對。",
+      "unsuccessful_detail": "你查看雜物，沒找到可確認的紀錄。",
+      "clue_ids": [
+        "C06"
+      ],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "study_cabinet",
+      "room": "study",
+      "name": "金屬文件櫃",
+      "aliases": [
+        "文件櫃",
+        "文件柜",
+        "櫃子",
+        "柜子",
+        "檔案",
+        "档案",
+        "排班表"
+      ],
+      "public_description": "文件櫃有被清空的痕跡。",
+      "detail": "櫃內有收納檔案的空間，部分位置留下整理痕跡。",
+      "lead": "需要搜索櫃內文件。",
+      "unsuccessful_detail": "你只看到櫃子外部和零散文件。",
+      "clue_ids": [
+        "C02",
+        "C07"
+      ],
+      "item_ids": [
+        "K_BASEMENT"
+      ],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "study_shelf",
+      "room": "study",
+      "name": "書架與後方空間",
+      "aliases": [
+        "書架",
+        "书架",
+        "書架後",
+        "书架后",
+        "鑰匙扣",
+        "钥匙扣",
+        "錄音筆",
+        "录音笔"
+      ],
+      "public_description": "書架後方有可搜索的空間。",
+      "detail": "從外觀可見書架後方尚有可調查的位置。",
+      "lead": "進一步搜索才能確認其中是否存放物品。",
+      "unsuccessful_detail": "你看過書架，未辨認出可確認的證據。",
+      "clue_ids": [
+        "C01",
+        "C03"
+      ],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "basement_timeline",
+      "room": "basement",
+      "name": "手繪時間線",
+      "aliases": [
+        "時間線",
+        "时间线",
+        "牆上時間線",
+        "墙上时间线"
+      ],
+      "public_description": "牆上釘著手繪時間線。",
+      "detail": "紙上的標記與日期可供閱讀和舊案比對。",
+      "lead": "保存時間線內容，後續才能建立案件關聯。",
+      "unsuccessful_detail": "光線昏暗，還不能辨認日期之間的關係。",
+      "clue_ids": [
+        "C08"
+      ],
+      "item_ids": [],
+      "visible_clue_ids": [
+        "C08"
+      ],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "basement_boxes",
+      "room": "basement",
+      "name": "地下室木箱與舊家具",
+      "aliases": [
+        "木箱",
+        "工具箱",
+        "舊家具",
+        "旧家具",
+        "信件",
+        "信"
+      ],
+      "public_description": "角落堆著工具與舊家具。",
+      "detail": "木箱與周圍雜物可以逐一檢查。",
+      "lead": "需要搜索才能確認內容。",
+      "unsuccessful_detail": "你只看見堆放的舊物。",
+      "clue_ids": [
+        "C09"
+      ],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "basement_panel",
+      "room": "basement",
+      "name": "配電箱",
+      "aliases": [
+        "配電箱",
+        "配电箱",
+        "電箱",
+        "电箱"
+      ],
+      "public_description": "地下室有配電箱。",
+      "detail": "配電箱內側有可進一步檢查的位置。",
+      "lead": "若發現可攜帶的物品，可嘗試取走。",
+      "unsuccessful_detail": "你看了配電箱外部，沒有發現可確認的線索。",
+      "clue_ids": [],
+      "item_ids": [
+        "K_EXIT"
+      ],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "basement_hatch_detail",
+      "room": "basement",
+      "name": "檢修蓋板與排水溝",
+      "aliases": [
+        "檢修蓋板",
+        "检修盖板",
+        "排水溝",
+        "排水沟",
+        "檢修口"
+      ],
+      "public_description": "地面有檢修蓋板和排水溝。",
+      "detail": "蓋板與周圍地面不同，排水溝沿牆延伸。",
+      "lead": "可以另行檢查是否能作為離開方式，並不是案件物證。",
+      "unsuccessful_detail": "你看見蓋板和排水溝，無法確認其通向何處。",
+      "clue_ids": [],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    },
+    {
+      "id": "exit_porch",
+      "room": "exit",
+      "name": "門廊與公路方向",
+      "aliases": [
+        "門廊",
+        "门廊",
+        "公路",
+        "碎石路"
+      ],
+      "public_description": "屋外雨勢很大。",
+      "detail": "從門廊能辨認通往公路的方向，但更遠處仍看不清。",
+      "lead": "可規劃如何離開或尋求外界支援。",
+      "unsuccessful_detail": "雨水遮住視野，無法看清遠處。",
+      "clue_ids": [],
+      "item_ids": [],
+      "visible_clue_ids": [],
+      "visible_item_ids": [],
+      "difficulty": 10
+    }
+  ],
   "interactables": [
     {
       "id": "cell_window",
@@ -451,14 +895,15 @@
         "玻璃",
         "study window"
       ],
-      "description": "窗框老舊，外側有固定木條；可以嘗試拆除或尋找其他開啟方式。",
+      "description": "窗框老舊，外側有固定木條；可以嘗試拆除或尋找其他開啟方式。 固定木條位於較高處，矮個子可能需要借助支點。",
       "skill": "dexterity",
       "difficulty": 15,
       "success_flag": "study_window_escape",
       "success_message": "木條被你逐一鬆開，窗扇終於能推動。窗外是一段不高的斜坡，可以作為離開住宅的路線。",
       "failure_message": "窗框比想像中牢固。你弄出了一些聲響，但還沒有打開出口。",
       "time_cost_minutes": 25,
-      "noisy": true
+      "noisy": true,
+      "direct_reach_min_cm": 170
     },
     {
       "id": "service_hatch",
@@ -523,10 +968,10 @@
     }
   ],
   "day_transition_texts": {
-    "2": "第二天清晨，雨勢稍微減弱，但通往公路的橋仍未恢復通行。夜裡有人動過門廳的物品；你開始意識到，沈遠也在根據你的行動重新安排這棟房子。",
-    "3": "第三天，住宅裡出現了更多與舊案有關的細節。沈遠對你的問題變得更謹慎，但他是否察覺你的真實目的，仍取決於此前的互動。",
-    "4": "第四天，天氣與外部交通仍不穩定。屋內有些物品被重新整理，沈遠開始更積極地控制住宅中的風險；他採取何種方式，會受到你的調查和關係變化影響。",
-    "5": "第五天，沈遠原本的轉移與清理計畫進入最後階段。行李、證物和住宅出入口都可能成為新的變數。局勢已經緊迫，但具體走向仍由你此前的行動和他的判斷共同決定。"
+    "2": "第 2 天清晨。新的一天開始。",
+    "3": "第 3 天清晨。新的一天開始。",
+    "4": "第 4 天清晨。新的一天開始。",
+    "5": "第 5 天清晨。新的一天開始。"
   },
   "environmental_features": {
     "cell": [
@@ -571,5 +1016,55 @@
       "排水管",
       "碎石路"
     ]
+  },
+  "npc_background": {
+    "rooms": [
+      "cell",
+      "hall",
+      "kitchen",
+      "study",
+      "basement",
+      "exit"
+    ],
+    "known_item_ids": [
+      "K_STUDY",
+      "K_BASEMENT",
+      "K_EXIT"
+    ],
+    "original_item_locations": [
+      {
+        "id": "K_STUDY",
+        "name": "书房钥匙",
+        "room": "kitchen"
+      },
+      {
+        "id": "K_BASEMENT",
+        "name": "地下室钥匙",
+        "room": "study"
+      },
+      {
+        "id": "K_EXIT",
+        "name": "出口钥匙",
+        "room": "basement"
+      }
+    ],
+    "original_evidence_locations": [
+      {
+        "id": "C02",
+        "room": "study",
+        "description": "一张被撕去抬头的排班表，显示沈远曾在案发日期出现在现场附近。"
+      },
+      {
+        "id": "C05",
+        "room": "kitchen",
+        "description": "采购记录显示案发前后曾大量购入同一批清洁用品。"
+      },
+      {
+        "id": "C08",
+        "room": "basement",
+        "description": "地下室墙上的时间线把两宗旧案与这栋住宅联系起来。"
+      }
+    ],
+    "role": "住宅掌控者；知道自己的原始配置與物證，但不知道玩家背包、私下調查及遠端即時變化。"
   }
 }

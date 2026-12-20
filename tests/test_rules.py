@@ -16,15 +16,15 @@ def test_case_validation_script_passes():
     assert validate_case(ROOT / "data" / "case_01.json") == []
 
 
-def test_non_adjacent_move_is_rejected():
+def test_unknown_route_is_rejected():
     engine = build_engine(runs_dir=ROOT / "runs_test")
     state = engine.new_game(seed=1)
     try:
         resolve_player_action(state, engine.case, PlayerAction(action="move", target="basement"))
     except ValueError as exc:
-        assert "相鄰" in str(exc)
+        assert "已知" in str(exc)
     else:
-        raise AssertionError("non-adjacent movement should fail")
+        raise AssertionError("unknown route should fail")
 
 
 def test_key_route_is_still_playable_as_one_example(tmp_path):
@@ -32,6 +32,7 @@ def test_key_route_is_still_playable_as_one_example(tmp_path):
     engine = build_engine(runs_dir=tmp_path)
     state = engine.new_game(seed=7)
     for action in key_route_script():
+        if state.night_pending: state=engine.finish_night(state).state
         if state.status != GameStatus.ONGOING or state.escape_pending:
             break
         state = engine.submit_action(state, action).state
@@ -62,6 +63,8 @@ def test_offscreen_action_is_logged_after_elapsed_time(tmp_path):
     state = engine.new_game(seed=9)
     for _ in range(9):  # 3 actions × 3 slots advances one full day.
         state = engine.submit_action(state, PlayerAction(action="wait")).state
+    assert state.night_pending and state.day == 1
+    state=engine.finish_night(state).state
     assert any(event.event_type == "offscreen_destroy_evidence" for event in state.events)
     assert state.day == 2
     assert state.elapsed_minutes == 24 * 60
@@ -347,6 +350,7 @@ def test_full_five_day_action_budget_is_45(tmp_path):
         if state.status != GameStatus.ONGOING:
             break
         state = engine.submit_action(state, PlayerAction(action="wait")).state
+        if state.night_pending: state=engine.finish_night(state).state
     assert state.status == GameStatus.TIMEOUT
     assert state.total_actions == 45
     assert state.elapsed_minutes == 5 * 24 * 60

@@ -19,6 +19,7 @@ def run_script(engine, script, seed: int, accused: str | None = None):
             break
         result = engine.submit_action(state, action)
         state = result.state
+        if state.night_pending: state=engine.finish_night(state).state
     if state.escape_pending:
         state = engine.accuse(state, accused or engine.case.truth.killer_name).state
     return state

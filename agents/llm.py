@@ -146,6 +146,7 @@ class LLMGateway:
             "call_type": call_type,
             "system_prompt_chars": len(system_prompt),
             "user_prompt_chars": len(user_prompt),
+            "agent_input": user_prompt,
             "output": output,
             "metadata": meta,
             "duration_ms": round((time.perf_counter() - started) * 1000, 2),

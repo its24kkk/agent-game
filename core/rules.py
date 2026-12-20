@@ -4,6 +4,9 @@ import random
 import re
 from typing import Any
 
+from .exploration import lookup_target, known_map, route_to, accessible_item
+from .acoustics import hearing
+from .world import fixture_for, disturb, observe_fixture, current, execute_fixture, fallback_decision, registry
 from .schema import (
     CaseData,
     ClaimRecord,
@@ -49,10 +52,14 @@ ACTION_TIME_COSTS = {
     "escape": 5,
     "wait": 30,
     "interact": 15,
-    "observe": 10,
+    "observe": 0,
     "use_item": 8,
     "freeform": 10,
+    "explore": 0,
+    "map": 0,
 }
+
+ROOM_DISPLAY_NAMES = {"cell": "護理房", "hall": "走廊", "kitchen": "廚房", "study": "書房", "basement": "地下室", "exit": "出口"}
 
 ROOM_ALIASES = {
     "cell": ["牢房", "囚室", "房间", "cell"],
@@ -70,9 +77,12 @@ ROOM_ALIASES = {
 def initial_state(case: CaseData, persona: Persona, seed: int = 0) -> GameState:
     return GameState(
         seed=seed,
+        npc_background=case.npc_background,
+        npc_known_items=list(case.npc_background.get("known_item_ids",[])),
         time_limit_minutes=case.max_days * 24 * 60,
         door_locked={door: True for door in case.map.locked_doors},
         item_locations={item.id: item.room for item in case.items},
+        item_placements={item_id:obj.id for obj in case.investigation_targets for item_id in obj.item_ids},
         clue_status={clue.id: ClueStatus.HIDDEN for clue in case.clues},
         affection=persona.initial_stats.get("affection", 30),
         trust=persona.initial_stats.get("trust", 20),
@@ -104,7 +114,7 @@ def available_actions(state: GameState, case: CaseData) -> list[dict[str, str]]:
         else:
             actions.append({"action": "move", "target": room, "description": f"移動到 {room}"})
     for clue in case.clues:
-        if clue.room == state.player_room and state.clue_status.get(clue.id) == ClueStatus.REVEALED and clue.portable:
+        if state.dropped_clue_locations.get(clue.id, clue.room) == state.player_room and state.clue_status.get(clue.id) == ClueStatus.REVEALED and clue.portable:
             actions.append({"action": "take", "target": clue.id, "description": f"收取線索 {clue.id}"})
     for item in case.items:
         if item.id in state.discovered_items and state.item_locations.get(item.id) == state.player_room:
@@ -141,6 +151,7 @@ def _event(
     details: dict[str, Any] | None = None,
 ) -> GameEvent:
     event = GameEvent(
+        sequence=len(state.events)+1, game_minute=state.elapsed_minutes,
         day=state.day,
         slot=state.slot,
         actor=actor,
@@ -192,7 +203,7 @@ def _roll_check(state: GameState, skill: str, difficulty: int, label: str, *, ad
 
 _TRAD_TO_SIMPLIFIED = str.maketrans({
     "書": "书", "門": "门", "鎖": "锁", "鑰": "钥", "戶": "户", "後": "后", "廚": "厨",
-    "線": "线", "檢": "检", "臺": "台", "號": "号", "牆": "墙", "聲": "声", "說": "说",
+    "線": "线", "檢": "检", "臺": "台", "號": "号", "別":"别", "針":"针", "鑰":"钥", "匙":"匙", "屬":"属", "牆": "墙", "聲": "声", "說": "说",
     "問": "问", "談": "谈", "帶": "带", "離": "离", "開": "开", "讓": "让", "謝": "谢",
     "與": "与", "這": "这", "個": "个", "為": "为", "還": "还", "發": "发", "現": "现",
     "證": "证", "據": "据", "舊": "旧", "紀": "纪", "錄": "录", "聽": "听", "觀": "观",
@@ -201,7 +212,7 @@ _TRAD_TO_SIMPLIFIED = str.maketrans({
     "嗎": "吗", "邊": "边", "裡": "里", "說": "说", "個": "个", "這": "这", "麼": "么",
     "無": "无", "將": "将", "從": "从", "聲": "声", "緊": "紧", "張": "张", "難": "难",
     "遠": "远", "沈": "沈", "盡": "尽", "記": "记", "憶": "忆", "應": "应", "該": "该",
-    "關": "关", "係": "系", "機": "机", "構": "构", "療": "疗", "養": "养", "號": "号",
+    "關": "关", "係": "系", "機": "机", "構": "构", "療": "疗", "養": "养", "號": "号", "別":"别", "針":"针", "鑰":"钥", "匙":"匙", "屬":"属",
 })
 
 
@@ -216,11 +227,8 @@ def _contains_any(normalized: str, words: list[str]) -> bool:
 
 def _room_from_text(text: str, case: CaseData) -> str | None:
     normalized = _normalize(text)
-    for room in case.map.rooms:
-        for alias in ROOM_ALIASES.get(room, [room]):
-            if _normalize(alias) and _normalize(alias) in normalized:
-                return room
-    return None
+    matches=[(len(_normalize(alias)),alias not in {"房间","房間"},room) for room in case.map.rooms for alias in ROOM_ALIASES.get(room,[room]) if _normalize(alias) and _normalize(alias) in normalized]
+    return max(matches,key=lambda x:(x[1],x[0]))[2] if matches else None
 
 
 def _find_interactable(text: str, case: CaseData, room: str | None = None):
@@ -243,6 +251,9 @@ def _find_item_or_clue(text: str, state: GameState, case: CaseData) -> str | Non
     for item in case.items:
         if item.id.lower() in normalized or _normalize(item.name) in normalized:
             return item.id
+    # Short references only resolve to a unique, already accessible item.
+    matches=[i.id for i in case.items if (i.id in state.inventory or (i.id in state.discovered_items and state.item_locations.get(i.id)==state.player_room)) and any(_normalize(a) in normalized and _normalize(a) in _normalize(i.name) for a in ("鑰匙","別針","警徽","手電筒"))]
+    if len(matches)==1: return matches[0]
     for clue_id in state.discovered_clues:
         if clue_id.lower() in normalized:
             return clue_id
@@ -375,12 +386,12 @@ def _resolve_improvised_action(state: GameState, case: CaseData, action: PlayerA
     else:
         message = "這個辦法沒有成功。現場條件比預想中更難處理；你仍可以改變工具、角度或策略再試一次。"
         event_type = "improvised_action_failure"
-        if noisy or check["outcome"] == "critical_failure":
+        if (noisy and hearing(state, case, state.player_room, state.killer_room, "loud") != "none") or (state.killer_room == state.player_room and check["outcome"] == "critical_failure"):
             state.vigilance = min(100, state.vigilance + 4)
             state.suspicion = min(100, state.suspicion + 2)
 
     _event(state, "player", event_type, message, player=True,
-           killer=(state.killer_room == state.player_room or noisy),
+           killer=(state.killer_room == state.player_room),
            details={"raw_intent": text, "resources": resources, "skill_check": check,
                     "is_escape_attempt": is_escape_attempt, "is_setup": is_setup})
     return {
@@ -388,7 +399,8 @@ def _resolve_improvised_action(state: GameState, case: CaseData, action: PlayerA
         "message": message,
         "skill_check": check,
         "spoken_text": None,
-        "visible_to_killer": state.killer_room == state.player_room or noisy,
+        "visible_to_killer": state.killer_room == state.player_room,
+        "sound_volume": "loud" if noisy else None,
         "time_cost_minutes": time_cost,
         "resolution_details": [{"type": "improvised_action", "resources": resources,
                                  "escape_attempt": is_escape_attempt, "success": success}],
@@ -473,6 +485,106 @@ def _resolve_freeform(state: GameState, case: CaseData, action: PlayerAction) ->
     }
 
 
+def _resolve_targeted_investigation(state: GameState, case: CaseData, action: PlayerAction, obj) -> dict[str, Any]:
+    search = action.action == "search"
+    if search: disturb(state,case,state.player_room,obj.id)
+    check = _roll_check(state, "observation", obj.difficulty, f"{action.action}:{obj.id}")
+    success = check["outcome"] in {"success", "critical_success"}
+    new_clues, new_items = [], []
+    if success:
+        allowed_clues = obj.clue_ids if search else obj.visible_clue_ids
+        allowed_items = obj.item_ids if search else obj.visible_item_ids
+        for clue in case.clues:
+            if (clue.id in allowed_clues and clue.room == state.player_room and state.clue_status.get(clue.id) == ClueStatus.HIDDEN and check["total"] >= clue.discovery_dc):
+                state.clue_status[clue.id] = ClueStatus.REVEALED
+                if clue.id not in state.discovered_clues:
+                    state.discovered_clues.append(clue.id)
+                new_clues.append(clue.id)
+        for item in case.items:
+            if (item.id in allowed_items and state.item_locations.get(item.id) == state.player_room and item.id not in state.discovered_items and item.id not in state.inventory and check["total"] >= item.discovery_dc):
+                state.discovered_items.append(item.id)
+                new_items.append(item.id)
+        lines = [obj.detail]
+        row=fixture_for(case,state.player_room,obj.id)
+        if row and current(state,obj.id).version: lines.append(observe_fixture(state,row))
+        if new_clues:
+            lines += ["**新案件線索：**", *[f"- {c.description}" for c in case.clues if c.id in new_clues]]
+        if new_items:
+            lines += ["**發現物品（尚未取得）：**", *[f"- {i.name}：{i.description}" for i in case.items if i.id in new_items]]
+        if not new_clues and not new_items:
+            lines.append("看起來好像沒有什麼對案件有用的新線索。" if not obj.clue_ids and not obj.item_ids else "目前未取得新的正式案件線索或物品。")
+    else:
+        lines = [obj.unsuccessful_detail, "看起來好像沒有什麼對案件有用的新線索。"]
+    return {"action": action.action, "message": "\n\n".join(lines), "object_id": obj.id,
+            "revealed_clues": new_clues, "found_items": new_items, "skill_check": check,
+            "time_cost_minutes": ACTION_TIME_COSTS[action.action]}
+
+
+def passive_actor_perception(state, name):
+    masking = state.npc_displayed_mood != state.npc_mood
+    npc_roll = random.Random(state.seed*15731+state.npc_behavior_revision*89).randint(1,20) if masking else None
+    difficulty = max(11,npc_roll+state.vigilance//25) if masking else 11
+    check = _roll_check(state, "observation", difficulty, "observe:actor")
+    if masking:
+        check.update({"npc_mask_roll":npc_roll,"npc_context_modifier":state.vigilance//25})
+        state.skill_checks[-1]=check
+        state.events[-1].details=check
+    apparent = state.npc_displayed_mood
+    # Behavioral indicators, not privileged access to the character's thoughts.
+    if masking or check["outcome"] in {"success", "critical_success"}:
+        alert = {"calm":"暫未見明顯緊張的肢體表現。","tense":"神情有些緊繃。","irritated":"似乎有些不耐。","pleased":"神情似乎較為柔和。","tired":"看起來略顯疲憊。","uncertain":"神情似乎有所猶豫。"}.get(apparent, "神情不容易辨認。")
+        attention = {"player":"他的注意力似乎放在你身上。","surroundings":"視線似乎在留意周遭。","task":"他似乎正專注於手頭的事情。","elsewhere":"視線似乎落在別處。"}.get(state.npc_attention, "尚不能確定他在注意什麼。")
+        message = f"{name}在你所在的房間。{alert}{attention}這只是你的觀察，不能確認他的真正情緒或想法。"
+        if masking and check["outcome"] in {"success","critical_success"} and (check["total"] >= difficulty + 3 or check["outcome"]=="critical_success"):
+            message += " 他的表情與細微肢體反應略有不一致，可能在掩飾情緒。"
+        if state.observed_actor.get("behavior"):
+            message += " 你先前見到的動作：" + state.observed_actor["behavior"]
+    else:
+        message = f"你留意{name}的神情，但無法可靠判斷他的情緒或注意力。"
+    state.observed_actor["impression"] = message
+    return message, check
+
+
+def _reach_modifier(state, target):
+    threshold = getattr(target, "direct_reach_min_cm", None)
+    profile = state.player_profile
+    if not threshold or profile is None:
+        return 0
+    if profile.height_min >= threshold:
+        return 0
+    # An interval is not an exact height: borderline reach is a moderate check.
+    return 3 if profile.height_max < threshold else 1
+
+
+def _social_check(state, action):
+    """NPC has no ability sheet: context sets its observation difficulty."""
+    skill = _infer_skill(action.text or "", action.approach)
+    if skill == "deception" and action.approach != "deception":
+        return None
+    if skill not in {"deception", "persuasion", "composure"}:
+        return None
+    if skill == "deception":
+        # Opponent roll with situational vigilance, not a fixed NPC attribute.
+        rng = random.Random(state.seed * 104729 + state.elapsed_minutes * 37 + len(state.conversation_history) * 101)
+        npc_roll = rng.randint(1, 20)
+        modifier = max(0, min(4, state.vigilance // 25))
+        check = _roll_check(state, skill, max(2, npc_roll + modifier), "social:deception")
+        check.update({"npc_roll": npc_roll, "npc_context_modifier": modifier})
+        # Ties favor the defender; do not treat a failed lie as proof of identity.
+        if check["outcome"] not in {"critical_success", "critical_failure"} and check["total"] == check["difficulty"]:
+            check["outcome"] = "failure"
+        state.skill_checks[-1] = check
+        state.events[-1].details = check
+        state.events[-1].visible_to_player = False
+        state.events[-1].message = "私人欺瞞對抗檢定"
+        if check["outcome"] in {"failure", "critical_failure"}:
+            state.suspicion = min(100, state.suspicion + 4)
+            _update_cognition(state)
+        return check
+    difficulty = 10 + (state.vigilance // 25 if skill == "composure" else state.suspicion // 20)
+    return _roll_check(state, skill, difficulty, f"social:{skill}")
+
+
 def _resolve_search(state: GameState, case: CaseData, target_room: str | None = None) -> dict[str, Any]:
     room = target_room or state.player_room
     if room != state.player_room:
@@ -499,13 +611,23 @@ def _resolve_search(state: GameState, case: CaseData, target_room: str | None = 
     state.clue_search_attempts[room] = state.clue_search_attempts.get(room, 0) + 1
     if room not in state.searched_rooms:
         state.searched_rooms.append(room)
-    result_message = f"你搜索了 {room}。"
+    observation = case.room_observations.get(room)
+    room_name = ROOM_DISPLAY_NAMES.get(room, room)
+    success = check["outcome"] in {"critical_success", "success"}
+    lines = [f"你仔細搜索了{room_name}。"]
     if newly_revealed:
-        result_message += f"發現線索：{', '.join(newly_revealed)}。"
+        lines.append("**新取得的案件線索：**")
+        lines.extend(f"- {clue.description}" for clue in case.clues if clue.id in newly_revealed)
     if found_items:
-        result_message += f"發現物品：{', '.join(found_items)}。"
+        lines.append("**發現的物品（尚未收進背包）：**")
+        lines.extend(f"- {item.name}：{item.description}" for item in case.items if item.id in found_items)
     if not newly_revealed and not found_items:
-        result_message += "暫時沒有找到新東西；你可以換一種方法，或稍後再回來檢查。"
+        if observation:
+            lines.append(observation.unsuccessful_detail)
+        lines.append("看起來沒有發現新的、對案件有用的線索。" if success else "這次搜索沒有成功，看起來沒有找到對案件有用的新線索。")
+    elif not newly_revealed:
+        lines.append("這次沒有取得新的案件線索，但找到的物品可能有助於後續調查或行動。")
+    result_message = "\n\n".join(lines)
     return {
         "action": "search",
         "message": result_message,
@@ -516,9 +638,19 @@ def _resolve_search(state: GameState, case: CaseData, target_room: str | None = 
     }
 
 
-def _resolve_interaction(state: GameState, case: CaseData, action: PlayerAction) -> dict[str, Any]:
+def _resolve_interaction(state: GameState, case: CaseData, action: PlayerAction, gm_decision=None) -> dict[str, Any]:
     search_text = " ".join(x for x in [action.target, action.text] if x)
+    item = accessible_item(state, case, action.target or _find_item_or_clue(search_text,state,case))
+    if item and _contains_any(_normalize(search_text), ["查看","觀察","檢查","研究","端詳","翻看"]):
+        return {"action":"interact","message":item.description + "。目前沒有新的正式案件線索。","time_cost_minutes":1}
+    if item and action.target == item.id:
+        raise ValueError("已找到這件物品，但這種操作尚無明確效果；請指定要如何使用它或要作用的對象。")
     obj = _find_interactable(search_text, case, state.player_room)
+    row = fixture_for(case,state.player_room,action.target)
+    if gm_decision is not None:
+        return execute_fixture(state,case,gm_decision)
+    if obj is None and row:
+        return execute_fixture(state,case,fallback_decision(state,case,state.player_room,action.target,action.text or ""))
     if obj is None:
         improvised = _resolve_improvised_action(state, case, action)
         if improvised is not None:
@@ -532,7 +664,7 @@ def _resolve_interaction(state: GameState, case: CaseData, action: PlayerAction)
         raise ValueError(f"{obj.name} 已經處理過了。")
 
     skill = _infer_skill(action.text or obj.name, action.approach if action.approach != "auto" else obj.skill)
-    difficulty = obj.difficulty
+    difficulty = obj.difficulty + _reach_modifier(state, obj)
     bonus = 0
     if "I_PIN" in state.inventory and _contains_any(_normalize(search_text), ["撬", "別針", "金屬片", "鎖"]):
         bonus = 2
@@ -552,7 +684,7 @@ def _resolve_interaction(state: GameState, case: CaseData, action: PlayerAction)
                killer=(state.killer_room == state.player_room), details={"object_id": obj.id, "skill_check": check})
     else:
         message = obj.failure_message
-        if obj.noisy:
+        if obj.noisy and hearing(state, case, state.player_room, state.killer_room, "loud") != "none":
             state.vigilance = min(100, state.vigilance + 4)
             state.suspicion = min(100, state.suspicion + 2)
         _event(state, "player", "world_interaction_failure", message, player=True,
@@ -562,19 +694,25 @@ def _resolve_interaction(state: GameState, case: CaseData, action: PlayerAction)
         "message": message,
         "skill_check": check,
         "object_id": obj.id,
+        "sound_volume": "loud" if obj.noisy else None,
         "time_cost_minutes": obj.time_cost_minutes,
         "visible_to_killer": state.killer_room == state.player_room,
     }
 
 
-def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction) -> dict[str, Any]:
+def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction, *, movement_segment_limit: int = 100, gm_decision=None) -> dict[str, Any]:
     if state.status != GameStatus.ONGOING:
         raise ValueError("當前遊戲已結束或暫停。")
     if state.escape_pending and action.action != "accuse":
         raise ValueError("你已抵達安全區域，請先完成指認或結束本局。")
 
     if action.action == "freeform":
-        return _resolve_freeform(state, case, action)
+        result = _resolve_freeform(state, case, action)
+        if result.get("sound_volume") and state.player_room != state.killer_room and hearing(state, case, state.player_room, state.killer_room, result["sound_volume"]) != "none":
+            result["heard_text"] = "遠處傳來一聲碰撞聲，原因不明。"
+            result["visible_to_killer"] = True
+            _event(state, "sound", "heard_sound", result["heard_text"], player=False, killer=True)
+        return result
 
     before_room = state.player_room
     same_room_before = before_room == state.killer_room
@@ -583,27 +721,88 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
 
     if action.action == "move":
         target = action.target or ""
-        if target not in case.map.rooms.get(state.player_room, []):
-            raise ValueError("目的地不是相鄰房間。你也可以描述其他移動方式，交由自由行動判定。")
-        if state.door_locked.get(target, False):
-            raise ValueError(f"通往 {target} 的門仍然鎖著；你可以找鑰匙，或嘗試撬鎖、拆鎖等其他方法。")
-        state.player_room = target
-        result["message"] = f"你移動到了 {target}。"
+        route = route_to(state, case, target)
+        if not route: raise ValueError("目前沒有已知的可前往路線，或你已在目的地。")
+        traversed = []
+        blocked = None
+        for room in route:
+            if state.door_locked.get(room, False):
+                blocked = room
+                break
+            state.player_room = room
+            traversed.append(room)
+            if room not in state.visited_rooms: state.visited_rooms.append(room)
+            if room == state.killer_room or len(traversed) >= movement_segment_limit: break
+        if not traversed: raise ValueError(f"通往{ROOM_DISPLAY_NAMES.get(blocked,blocked)}的門仍然鎖著。")
+        result["message"] = "你走過" + "、".join(ROOM_DISPLAY_NAMES.get(r,r) for r in traversed) + "。"
+        result["time_cost_minutes"] = 2 * len(traversed)
+        result["movement_incomplete"] = state.player_room != target
+        result["route"] = traversed
+        if blocked: result["message"] += f"通往{ROOM_DISPLAY_NAMES.get(blocked,blocked)}的門鎖著，你停在門前。"
+        if action.approach == "stealth":
+            check = _roll_check(state, "stealth", 10 + state.vigilance // 25, "move:stealth:" + target)
+            result["skill_check"] = check
+            if check["outcome"] in {"success", "critical_success"} and not same_room_before:
+                result["unnoticed"] = True
+
+
+    elif action.action == "explore":
+        if state.player_room not in state.visited_rooms:
+            state.visited_rooms.append(state.player_room)
+        neighbors = case.map.rooms.get(state.player_room, [])
+        labels = [ROOM_DISPLAY_NAMES.get(r, r) + ("（門鎖著）" if state.door_locked.get(r, False) else "（可嘗試前往）") for r in neighbors]
+        result["message"] = "你勘察了" + ROOM_DISPLAY_NAMES.get(state.player_room, state.player_room) + "，確認此處連接：" + ("、".join(labels) or "沒有可見的其他通道") + "。尚未進入的房間內部仍然未知。"
 
     elif action.action == "search":
-        result.update(_resolve_search(state, case, action.target))
+        obj = lookup_target(case, state.player_room, action.target) or (lookup_target(case, state.player_room, action.text) if not action.target else None)
+        if obj:
+            result.update(_resolve_targeted_investigation(state, case, action, obj))
+        else:
+            result.update(_resolve_search(state, case, action.target))
+
+    elif action.action == "observe" and (item := accessible_item(state, case, action.target)):
+        result["message"] = item.description + "。暫未發現新的正式案件線索。"
+
+    elif action.action == "observe" and (obj := (lookup_target(case, state.player_room, action.target) or (lookup_target(case, state.player_room, action.text) if not action.target else None))):
+        result.update(_resolve_targeted_investigation(state, case, action, obj))
+
+    elif action.action == "observe" and (row := fixture_for(case,state.player_room,action.target)):
+        result["message"]=row["description"]+"。"+observe_fixture(state,row)+"目前沒有新的正式案件線索。"
 
     elif action.action == "observe":
+        if action.target and action.target != state.player_room:
+            raise ValueError("這個觀察對象不在目前場景，請確認目標。")
         check = _roll_check(state, "observation", 11, f"observe:{state.player_room}:{action.text or ''}")
-        if check["outcome"] in {"success", "critical_success"}:
-            if state.killer_room == state.player_room:
-                result["message"] = f"你留意到{killer_label}在回答某些問題前會先確認你的表情，像是在判斷你究竟知道多少。"
-                state.open_threads.append(f"{killer_label}會觀察玩家反應後再回答")
+        observation = case.room_observations.get(state.player_room)
+        success = check["outcome"] in {"success", "critical_success"}
+        newly_revealed = []
+        if success:
+            first_observation = state.player_room not in state.observed_rooms
+            if first_observation:
+                state.observed_rooms.append(state.player_room)
+            if observation:
+                # Only clues explicitly marked as visible may be discovered by looking.
+                for clue in case.clues:
+                    if (clue.id in observation.visible_clue_ids and clue.room == state.player_room
+                            and state.clue_status.get(clue.id) == ClueStatus.HIDDEN and check["total"] >= clue.discovery_dc):
+                        state.clue_status[clue.id] = ClueStatus.REVEALED
+                        if clue.id not in state.discovered_clues:
+                            state.discovered_clues.append(clue.id)
+                        newly_revealed.append(clue.id)
+                lines = [observation.detail]
+                if newly_revealed:
+                    lines.append("**新取得的案件線索：**")
+                    lines.extend(f"- {clue.description}" for clue in case.clues if clue.id in newly_revealed)
+                if not newly_revealed:
+                    lines.append("目前沒有發現新的正式案件線索。")
+                result["message"] = "\n\n".join(lines)
             else:
-                result["message"] = f"你仔細觀察了{state.player_room}，注意到一些先前忽略的細節。"
-                state.narrative_edge = min(3, state.narrative_edge + 1)
+                result["message"] = case.scene_descriptions.get(state.player_room, "你打量周圍。") + " 沒有發現新的案件線索。"
+            state.narrative_edge = min(3, state.narrative_edge + 1)
         else:
-            result["message"] = "你試著觀察周圍，但目前沒有捕捉到足以確認的新細節。"
+            detail = observation.unsuccessful_detail if observation else "你打量了眼前的環境。"
+            result["message"] = detail + " 看起來好像沒有什麼對案件有用的新線索。"
+        result["revealed_clues"] = newly_revealed
         result["skill_check"] = check
         result["time_cost_minutes"] = ACTION_TIME_COSTS["observe"]
 
@@ -611,6 +810,19 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
         target = action.target or ""
         clue = next((x for x in case.clues if x.id == target), None)
         item = next((x for x in case.items if x.id == target), None)
+        if clue and state.dropped_clue_locations.get(target, clue.room) != state.player_room:
+            raise ValueError("線索不在目前房間。")
+        if (clue and state.clue_status.get(target) == ClueStatus.REVEALED and clue.portable) or (item and target in state.discovered_items and state.item_locations.get(target) == state.player_room and item.portable):
+            reach = _reach_modifier(state, clue or item)
+            if reach:
+                check = _roll_check(state, "dexterity", 10 + reach, f"reach:{target}")
+                result["skill_check"] = check
+                if check["outcome"] not in {"success", "critical_success"}:
+                    result["message"] = "物件位置較高，你暫時無法順利取得。可以改用合適工具或再嘗試。"
+                    result["visible_to_killer"] = same_room_before
+                    result["time_cost_minutes"] = ACTION_TIME_COSTS["take"]
+                    _event(state, "player", "player_take", result["message"], player=True, killer=same_room_before)
+                    return result
         if clue:
             if state.clue_status.get(target) != ClueStatus.REVEALED:
                 raise ValueError("這條線索尚未被發現。")
@@ -619,7 +831,8 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
             state.clue_status[target] = ClueStatus.CARRIED
             if target not in state.inventory:
                 state.inventory.append(target)
-            result["message"] = f"你收起了線索 {target}。"
+            state.dropped_clue_locations.pop(target, None)
+            result["message"] = f"你收起了線索：{clue.description}。"
         elif item:
             if state.item_locations.get(target) != state.player_room or target not in state.discovered_items:
                 raise ValueError("這件物品尚未在當前房間被發現。")
@@ -628,12 +841,17 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
             if target not in state.inventory:
                 state.inventory.append(target)
             state.item_locations.pop(target, None)
+            state.item_placements.pop(target,None)
             if target in state.discovered_items:
                 state.discovered_items.remove(target)
             result["message"] = f"你取得了 {item.name}。"
         else:
             raise ValueError("未知的線索或物品 ID。")
+        state.carried_storage[target] = action.placement if action.placement in {"hand","pocket","bag","concealed"} else "hand"
+        for hidden in state.hidden_items.values():
+            if target in hidden: hidden.remove(target)
         result["taken"] = target
+        result["time_cost_minutes"] = 3 if result.get("skill_check") else 1
 
     elif action.action == "unlock":
         door = action.target or ""
@@ -665,15 +883,29 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
         target = action.target or ""
         if target not in state.inventory:
             raise ValueError("你沒有這件物品。")
-        state.inventory.remove(target)
-        state.hidden_items.setdefault(state.player_room, []).append(target)
-        if any(item.id == target for item in case.items):
-            state.item_locations[target] = state.player_room
-            if target not in state.discovered_items:
-                state.discovered_items.append(target)
-        if target in state.clue_status:
-            state.clue_status[target] = ClueStatus.REVEALED
-        result["message"] = f"你把 {target} 藏在 {state.player_room}。"
+        placement = action.placement or "concealed"
+        item = accessible_item(state, case, target)
+        label = getattr(item, "name", None) or getattr(item, "description", target)
+        storage_labels = {"hand":"手上","pocket":"口袋","bag":"背包","concealed":"身上隱蔽處"}
+        if placement in storage_labels:
+            state.carried_storage[target] = placement
+            result["message"] = f"你把{label}收在{storage_labels[placement]}。"
+            result["time_cost_minutes"] = 1
+        elif placement.startswith("room:"):
+            state.inventory.remove(target)
+            state.carried_storage.pop(target, None)
+            state.hidden_items.setdefault(state.player_room, []).append(target)
+            row=fixture_for(case,state.player_room,placement[5:])
+            state.item_placements[target]=row["id"] if row else placement[5:]
+            if row: disturb(state,case,state.player_room,row["id"])
+            if any(item.id == target for item in case.items):
+                state.item_locations[target] = state.player_room
+                if target not in state.discovered_items: state.discovered_items.append(target)
+            if target in state.clue_status:
+                state.clue_status[target] = ClueStatus.REVEALED
+                state.dropped_clue_locations[target] = state.player_room
+            result["message"] = f"你把{label}留在{ROOM_DISPLAY_NAMES.get(state.player_room,state.player_room)}（{placement[5:]}）。"
+        else: raise ValueError("請指定物品要收在身上或放在房間內何處。")
 
     elif action.action == "talk":
         text = (action.text or "").strip()
@@ -685,13 +917,38 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
             state.conversation_history.append({"speaker": "player", "text": text, "day": state.day,
                                                "slot": state.slot.value, "room": state.player_room})
             state.conversation_history = state.conversation_history[-30:]
+            check = _social_check(state, action)
+            if check:
+                result["social_check"] = check
         else:
-            result["message"] = f"你在房間裡低聲說了幾句，{killer_label}沒有聽見。"
-            result["spoken_text"] = None
+            verb = {"loud":"大喊","whisper":"低聲說","normal":"說"}[action.volume]
+            result["message"] = f"你{verb}：「{text}」"
+            result["spoken_text"] = text
+            perceived = hearing(state, case, state.player_room, state.killer_room, action.volume)
+            if perceived != "none":
+                result["heard_text"] = text if perceived == "clear" else "遠處有人說話，聽不清字句。"
+                _event(state, "sound", "heard_sound", "你聽見遠處有人" + (f"說：「{text}」" if perceived == "clear" else "發出模糊的聲音。"), player=False, killer=True)
         result["time_cost_minutes"] = min(20, ACTION_TIME_COSTS["talk"] + len(text) // 80 * 3)
 
+    elif action.action == "social":
+        if not same_room_before:
+            raise ValueError("沈遠不在場，無法進行肢體互動。")
+        text = (action.text or "").strip()
+        if not text: raise ValueError("請描述你嘗試的人物互動。")
+        result["message"] = f"你嘗試{ text.rstrip('。') }。"
+        result["contact_attempt"] = text
+        if _contains_any(_normalize(text),["強行","强行","拽","掙脫","挣脱","用力","拉扯"]):
+            result["contact_check"]=_roll_check(state,"dexterity",10+state.vigilance//25,"social:contact")
+        speech = (action.speech or "").strip().strip('「」“”')
+        if speech:
+            result["spoken_text"] = speech
+            state.conversation_history.append({"speaker":"player","text":speech,"day":state.day,"slot":state.slot.value,"room":state.player_room})
+            state.conversation_history = state.conversation_history[-30:]
+            check = _social_check(state, action.model_copy(update={"text":speech}))
+            if check: result["social_check"] = check
+        result["time_cost_minutes"] = 5
     elif action.action == "interact":
-        result.update(_resolve_interaction(state, case, action))
+        result.update(_resolve_interaction(state, case, action, gm_decision))
 
     elif action.action == "escape":
         options: list[str] = []
@@ -731,15 +988,34 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
     else:
         raise ValueError(f"不支援的玩家動作：{action.action}")
 
+    if action.action in {"take","hide"} and action.approach=="stealth" and same_room_before:
+        check=_roll_check(state,"stealth",11+state.vigilance//25,f"{action.action}:stealth:{action.target}")
+        result.setdefault("resolution_details",[]).append(check)
+        if check["outcome"] in {"success","critical_success"}:
+            result["unnoticed"]=True
     after_same_room = state.player_room == state.killer_room
-    visible_to_killer = same_room_before or after_same_room
+    if not after_same_room: state.social_proximity="separate"
+    visible_to_killer = (same_room_before or after_same_room) and not result.get("unnoticed", False)
     event_message = result.get("message", "行動完成。")
     details = {"action": action.action, "room_before": before_room, "room_after": state.player_room}
+    if action.action == "take" and result.get("taken"):
+        details["taken"] = result["taken"]
+    if action.action == "hide" and visible_to_killer:
+        event_message = "你收放了隨身物品。"
     if action.action == "talk" and result.get("spoken_text"):
         details["spoken_text"] = result["spoken_text"]
+    if action.action in {"search", "observe"}:
+        # The opponent can perceive the act of looking/searching, not the player's discovered facts.
+        verb = "搜索" if action.action == "search" else "觀察"
+        event_message = f"你嘗試{verb}{ROOM_DISPLAY_NAMES.get(state.player_room, state.player_room)}。"
     _event(state, "player", f"player_{action.action}", event_message, player=True, killer=visible_to_killer, details=details)
+    if action.action == "social" and result.get("spoken_text"):
+        _event(state, "player", "player_talk", f"你說：「{result['spoken_text']}」", player=True, killer=visible_to_killer, details={"spoken_text":result["spoken_text"]})
     result["room_after"] = state.player_room
-    result["visible_to_killer"] = visible_to_killer
+    if result.get("sound_volume") and not after_same_room and hearing(state, case, state.player_room, state.killer_room, result["sound_volume"]) != "none":
+        result["heard_text"] = "遠處傳來一聲碰撞聲，原因不明。"
+        _event(state, "sound", "heard_sound", result["heard_text"], player=False, killer=True)
+    result["visible_to_killer"] = visible_to_killer or bool(result.get("heard_text"))
     result.setdefault("time_cost_minutes", ACTION_TIME_COSTS.get(action.action, 10))
     return result
 
@@ -776,21 +1052,68 @@ def apply_killer_output(
     rejected: list[dict[str, Any]] = []
     same_room = state.killer_room == state.player_room
 
+    spoken = set()
+    previous_expression = (state.npc_mood,state.npc_displayed_mood,state.npc_attention,state.observed_actor.get("behavior",""))
+    if output.displayed_mood is not None:
+        state.npc_displayed_mood = output.displayed_mood
+    elif output.mood is not None:
+        state.npc_displayed_mood = output.mood
+    if output.mood is not None and output.mood != state.npc_mood:
+        state.observed_actor.pop("impression", None)
+        state.npc_mood = output.mood
+    if output.attention is not None and output.attention != state.npc_attention:
+        state.observed_actor.pop("impression", None)
+        state.npc_attention = output.attention
+    if output.visible_behavior and same_room:
+        behavior = output.visible_behavior.strip().replace("她","你")
+        # World-state claims belong to validated tools, never cosmetic prose.
+        from .world import registry
+        names=[a for r in registry(case).values() if r["room"]==state.killer_room for a in [r["name"],*r["aliases"]] if len(a)>=2]+[i.name for i in case.items]
+        mutates=any(_normalize(n) in _normalize(behavior) for n in names) and _contains_any(_normalize(behavior),["挪","搬","移動","移开","移開","拿起","放下","打開","關上","翻動","翻开","翻開","推開","清理","收起","藏起","放回","整理"])
+        if mutates:
+            rejected.append({"source":"killer_behavior","reason":"物件變更只能由工具產生"})
+            behavior=""
+        if behavior and behavior != state.observed_actor.get("behavior"):
+            state.observed_actor["behavior"] = behavior
+            _event(state, "killer", "killer_behavior", behavior, player=True, killer=True)
+    if previous_expression != (state.npc_mood,state.npc_displayed_mood,state.npc_attention,state.observed_actor.get("behavior","")):
+        state.npc_behavior_revision += 1
+        state.observed_actor.pop("impression",None)
+    if player_action and player_action.action == "social" and same_room:
+        state.npc_behavior_revision += 1
+        state.observed_actor.pop("impression",None)
+        contact_text=_normalize(player_action.text or "")
+        releasing=_contains_any(contact_text,["放開","鬆開","退開","拉開距離","推開","掙脫"])
+        touching=_contains_any(contact_text,["貼","抱","握","抓","拽","摸","碰","牽","拉","拍肩","勾","捏","挽"])
+        if releasing and output.contact_response=="accept": state.social_proximity="separate"
+        elif output.contact_response=="accept": state.social_proximity="contact" if touching else "near"
+        elif output.contact_response in {"avoid","refuse"}: state.social_proximity="separate"
+        response = {"accept":"沒有避開你的接近。","avoid":"側身避開你的接近。","refuse":"制止了你的接觸嘗試。","neutral":"沒有明確接受你的接觸嘗試。"}[output.contact_response]
+        if output.contact_response=="accept" and releasing: response="讓你拉開了距離。"
+        elif output.contact_response=="accept" and touching: response="接受了你的接觸。"
+
+        _event(state,"killer","killer_contact",persona.display_name+response,player=True,killer=True)
     if output.speech:
         if same_room:
+            spoken.add(_normalize(output.speech).strip("。！？!?「」“”"))
             _record_claim(state, case, output.speech, output.claim_tags)
             state.conversation_history.append({"speaker": "killer", "text": output.speech, "day": state.day,
                                                "slot": state.slot.value, "room": state.killer_room})
             state.conversation_history = state.conversation_history[-30:]
             _event(state, "killer", "killer_speech", output.speech, player=True, killer=True)
         else:
-            rejected.append({"tool": "speak", "reason": "凶手不在主角所在房間，不能直接對話。"})
+            spoken.add(_normalize(output.speech).strip("。！？!?「」“”"))
+            heard = hearing(state, case, state.killer_room, state.player_room, output.speech_volume)
+            if heard != "none":
+                _event(state, "sound", "heard_sound", f"遠處傳來聲音：「{output.speech}」" if heard == "clear" else "遠處傳來模糊的人聲。", player=True, killer=False)
 
     pending_calls = list(output.actions)
     if output.plan_update is not None:
         pending_calls.append(KillerToolCall(tool="update_plan", args={"plan": [x.model_dump(mode="json") for x in output.plan_update]}))
 
+    fixture_calls = 0
     for call in pending_calls:
+        same_room = state.killer_room == state.player_room
         tool = call.tool
         args = call.args
         accepted = False
@@ -799,7 +1122,13 @@ def apply_killer_output(
 
         if tool == "speak":
             text = str(args.get("text", "")).strip()
+            same_room = state.killer_room == state.player_room
+            normalized = _normalize(text).strip("。！？!?「」“”")
+            if normalized in spoken:
+                rejected.append({"tool": "speak", "reason": "同一回應的重複台詞已忽略"})
+                continue
             if same_room and text:
+                spoken.add(normalized)
                 _record_claim(state, case, text, list(args.get("claim_tags", [])))
                 state.conversation_history.append({"speaker": "killer", "text": text, "day": state.day,
                                                    "slot": state.slot.value, "room": state.killer_room})
@@ -807,13 +1136,25 @@ def apply_killer_output(
                 message = text
                 accepted = True
                 _event(state, "killer", "killer_speech", message, player=True, killer=True)
-            else:
-                reason = "凶手不在場或發言內容為空。"
+            elif text:
+                spoken.add(normalized)
+                heard = hearing(state, case, state.killer_room, state.player_room, str(args.get("volume","normal")))
+                if heard != "none":
+                    _event(state, "sound", "heard_sound", f"遠處傳來聲音：「{text}」" if heard == "clear" else "遠處傳來模糊的人聲。", player=True, killer=False)
+                accepted = True
+                message = "發出聲音。"
+            else: reason = "發言內容為空。"
 
         elif tool == "move":
             target = str(args.get("room", ""))
             if target in case.map.rooms.get(state.killer_room, []) and not state.door_locked.get(target, False):
+                old_room = state.killer_room
                 state.killer_room = target
+                if target != state.player_room and hearing(state, case, target, state.player_room, "normal") != "none":
+                    _event(state, "sound", "heard_sound", "遠處傳來幾聲腳步。", player=True, killer=False)
+                if old_room != state.player_room and target == state.player_room:
+                    state.observed_actor = {}
+                    _event(state, "system", "encounter", f"{persona.display_name}走進你的所在區域。後續行動需要重新確認。", player=True, killer=True)
                 message = f"{case.fake_identity.get('name', '對方')}移動到了 {target}。"
                 accepted = True
             else:
@@ -824,6 +1165,8 @@ def apply_killer_output(
             owns_key = any(item_id in persona.killer_keys and any(x.id == item_id and door in x.opens for x in case.items) for item_id in persona.killer_keys)
             if door not in state.door_locked:
                 reason = "目標門不存在或不需要鎖。"
+            elif door != state.killer_room and door not in case.map.rooms.get(state.killer_room,[]):
+                reason = "必須站在門旁才能操作。範圍外不可操作。"
             elif not owns_key:
                 reason = "凶手沒有這扇門的鑰匙。"
             elif tool == "lock" and state.door_locked[door]:
@@ -837,22 +1180,83 @@ def apply_killer_output(
                 message = f"{case.fake_identity.get('name', '對方')}{'鎖上' if tool == 'lock' else '打開'}了 {door} 的門。"
                 accepted = True
 
+        elif tool == "interact" or (tool == "inspect" and str(args.get("target","player"))!="player"):
+            from .schema import GMDecision
+            try:
+                target=str(args.get("target",""))
+                from .world import current as fixture_state
+                operation="inspect" if tool=="inspect" else args.get("operation","handle")
+                f=fixture_state(state,target)
+                if player_action is not None and player_action.action in {"talk","social"}:
+                    raise ValueError("社交回應不執行例行物件操作；另有實際行動時再處理。")
+                if fixture_calls >= 1: raise ValueError("每次自主行動最多一項物件操作。")
+                if operation=="inspect" and (state.npc_fixture_knowledge.get(target)==f.version or any(x.get("accepted") and x.get("day")==state.day and x.get("slot")==state.slot.value and x.get("args",{}).get("target")==target and x.get("args",{}).get("_observed_version")==f.version for x in state.killer_action_log)):
+                    raise ValueError("已確認的物件狀態沒有變化，不重複檢視。")
+                if operation in {"open","close","restore"} and f.condition=={"open":"open","close":"closed","restore":"original"}[operation]:
+                    raise ValueError("物件已處於該狀態。")
+                if any(x.get("accepted") and x.get("day")==state.day and x.get("slot")==state.slot.value and x.get("args",{}).get("target")==target and x.get("args",{}).get("operation")==operation for x in state.killer_action_log) and operation!="inspect":
+                    raise ValueError("同時段已完成相同的物件操作。")
+                fixture_calls+=1
+                if operation=="inspect": args={**args,"_observed_version":f.version}
+                if tool=="inspect":
+                    decision=GMDecision(status="ready",target=target,operation="inspect")
+                else:
+                    decision=GMDecision.model_validate({"status":"ready","target":target,"operation":args.get("operation","handle"),"requires_check":bool(args.get("requires_check",False))})
+                result=execute_fixture(state,case,decision,"killer")
+                message=result["message"];accepted=True
+            except (ValueError,TypeError) as exc: reason=str(exc)
         elif tool == "inspect":
             target = str(args.get("target", "player"))
             if not same_room:
                 reason = "凶手必須與主角同處一室才能檢查。"
             else:
-                hidden = state.hidden_items.get(state.player_room, [])
-                visible_police_items = [x for x in state.inventory if any(i.id == x and i.item_type == "police" for i in case.items)]
-                hidden_police_items = [x for x in hidden if any(i.id == x and i.item_type == "police" for i in case.items)]
-                if visible_police_items or hidden_police_items:
+                hidden = []
+                carried_police = [x for x in state.inventory if any(i.id == x and i.item_type == "police" for i in case.items)]
+                hidden_police = [x for x in hidden if any(i.id == x and i.item_type == "police" for i in case.items)]
+                rng = random.Random(state.seed * 9187 + state.elapsed_minutes * 97 + len(state.killer_action_log))
+                roll = rng.randint(1,20)
+                modifier = state.vigilance // 25
+                dc = 10 + state.player_skills.get("stealth", 0) + (4 if carried_police and all(state.carried_storage.get(i)=="concealed" for i in carried_police) else 0)
+                detected = bool(carried_police or hidden_police) and (roll == 20 or (roll != 1 and roll + modifier >= dc))
+                check = {"skill":"npc_inspection","natural_roll":roll,"modifier":modifier,"total":roll+modifier,"difficulty":dc,"outcome":"success" if detected else "failure","detected":detected,"day":state.day,"slot":state.slot.value}
+                state.skill_checks.append(check)
+                _event(state,"system","npc_skill_check","NPC 檢查判定",player=False,killer=False,details=check)
+                if detected:
                     state.suspicion = min(100, state.suspicion + 15)
                     state.vigilance = min(100, state.vigilance + 5)
-                    state.cognition_stage = CognitionStage.EXPOSED
-                    message = f"{persona.display_name}發現了與警方有關的物品，對你的身份徹底起疑。"
+                    message = f"{persona.display_name}檢查時發現了與警方有關的物品，但仍須判斷其來源。"
                 else:
                     message = f"{persona.display_name}檢查了{target}，沒有發現足以確認身份的物品。"
                 accepted = True
+
+        elif tool in {"take_item","drop_item","give_item"}:
+            target=str(args.get("item_id",""))
+            item=next((i for i in case.items if i.id==target),None)
+            if item is None or not item.portable:
+                reason="物品不存在或無法攜帶。"
+            elif tool=="take_item":
+                if target not in state.npc_known_items or state.item_locations.get(target)!=state.killer_room:
+                    reason="NPC 尚未找到該物品，或物品不在目前房間。"
+                else:
+                    state.npc_inventory.append(target);state.item_locations.pop(target,None);state.item_placements.pop(target,None)
+                    for hidden in state.hidden_items.values():
+                        if target in hidden: hidden.remove(target)
+                    message=f"{persona.display_name}拿起了{item.name}。";accepted=True
+            elif target not in state.npc_inventory:
+                reason="NPC 未持有該物品。"
+            elif tool=="give_item" and not same_room:
+                reason="必須與玩家同處一室才能交付。"
+            else:
+                state.npc_inventory.remove(target)
+                if tool=="give_item":
+                    if target not in state.inventory: state.inventory.append(target)
+                    state.carried_storage[target]="hand"
+                    message=f"{persona.display_name}將{item.name}交給你。"
+                else:
+                    state.item_locations[target]=state.killer_room
+                    if same_room and target not in state.discovered_items: state.discovered_items.append(target)
+                    message=f"{persona.display_name}放下了{item.name}。"
+                accepted=True
 
         elif tool == "destroy_evidence":
             clue_id = str(args.get("clue_id", ""))
@@ -863,6 +1267,8 @@ def apply_killer_output(
                 reason = "凶手每天最多銷毀一條線索。"
             elif clue is None or not clue.destroyable:
                 reason = "該線索不存在或不可銷毀。"
+            elif state.dropped_clue_locations.get(clue_id,clue.room) != state.killer_room:
+                reason = "證據不在目前房間，不能隔空銷毀。"
             elif state.clue_status.get(clue_id) in {ClueStatus.CARRIED, ClueStatus.DESTROYED}:
                 reason = "線索已被主角帶走或已被銷毀。"
             else:
@@ -883,7 +1289,12 @@ def apply_killer_output(
             else:
                 try:
                     from .schema import PlanItem
-                    state.daily_plan = [PlanItem.model_validate(x) for x in plan_data]
+                    proposed=[PlanItem.model_validate(x).model_copy(update={"status":"pending"}) for x in plan_data]
+                    completed=[p for p in state.daily_plan if p.status=="completed"]
+                    deferred=[p for p in state.daily_plan if p.status=="deferred"]
+                    remaining_slots=[Slot.MORNING,Slot.AFTERNOON,Slot.EVENING]
+                    remaining_slots=remaining_slots[remaining_slots.index(state.slot):]
+                    state.daily_plan=completed+deferred+[p for p in proposed if p.slot in remaining_slots and not any(x.slot==p.slot and x.intended_action==p.intended_action and x.planned_target==p.planned_target for x in completed)]
                     state.plan_updates_by_slot[key] = used + 1
                     message = f"{persona.display_name}調整了當日計畫。"
                     accepted = True
@@ -904,6 +1315,7 @@ def apply_killer_output(
                 defense = next((x for x in state.inventory if any(i.id == x and i.item_type == "defense" for i in case.items)), None)
                 if defense:
                     state.inventory.remove(defense)
+                    state.carried_storage.pop(defense, None)
                     state.escape_chance = True
                     state.player_room = "hall"
                     message = f"{persona.display_name}突然逼近。你用手邊的物品爭取到一次反抗與逃跑機會，趁隙退到了走廊。"
@@ -917,17 +1329,29 @@ def apply_killer_output(
         if accepted:
             state.killer_action_log.append({"day": state.day, "slot": state.slot.value, "tool": tool, "args": args, "accepted": True, "message": message})
             if message and tool not in {"destroy_evidence", "attempt_kill", "speak"}:
-                _event(state, "killer", f"killer_{tool}", message, player=same_room, killer=True)
+                private = tool=="update_plan" or tool=="inspect"
+                _event(state, "killer", f"killer_{tool}", message, player=not private and (same_room or state.killer_room == state.player_room), killer=True)
+                if tool=="inspect" and same_room:
+                    _event(state,"killer","killer_inspect_visible",f"{persona.display_name}仔細查看了"+("你。" if args.get("target","player")=="player" else "身旁的物品。"),player=True,killer=False)
+            for task in state.daily_plan:
+                actual_target=str(args.get("target") or args.get("clue_id") or args.get("room") or args.get("item_id") or args.get("door") or "")
+                if task.slot==state.slot and task.status=="pending" and task.intended_action==tool and (not task.planned_target or task.planned_target==actual_target):
+                    task.status="completed"
         else:
             item = {"tool": tool, "args": args, "reason": reason}
             rejected.append(item)
             state.rejected_proposals.append(item)
             state.killer_action_log.append({"day": state.day, "slot": state.slot.value, "tool": tool, "args": args, "accepted": False, "reason": reason})
 
+    applied_by_axis = {}
     for proposal in output.stat_proposals:
+        if proposal.stat in applied_by_axis:
+            rejected.append({"stat": proposal.stat, "reason": "單次回應每項數值只能提出一次變動"})
+            continue
+        applied_by_axis[proposal.stat] = True
         limit = RELATIONSHIP_LIMITS[proposal.stat]
         delta = max(-limit, min(limit, proposal.delta))
-        social_action = player_action is not None and player_action.action == "talk"
+        social_action = player_action is not None and player_action.action in {"talk","social"}
         if proposal.stat in {"affection", "trust", "respect"} and delta > 0 and not social_action:
             rejected.append({"stat": proposal.stat, "delta": proposal.delta, "reason": "正向關係變化需要有可觀察的社交互動作為依據。"})
             continue
@@ -938,6 +1362,9 @@ def apply_killer_output(
         new_value = max(low, min(high, current + applied))
         setattr(state, proposal.stat, new_value)
         if new_value != current:
+            if same_room:
+                state.npc_behavior_revision += 1
+                state.observed_actor.pop("impression",None)
             state.relationship_history.append({
                 "day": state.day,
                 "slot": state.slot.value,
@@ -948,6 +1375,8 @@ def apply_killer_output(
             })
             state.relationship_history = state.relationship_history[-100:]
 
+    same_room = state.killer_room == state.player_room
+    if not same_room: state.social_proximity="separate"
     allowed_world_flags = {"killer_offered_exit", "killer_shared_secret", "killer_made_promise"}
     for proposal in output.world_proposals:
         if proposal.flag not in allowed_world_flags:
@@ -992,7 +1421,7 @@ def finalize_accusation(state: GameState, case: CaseData, accused_name: str) -> 
     if not state.escape_pending:
         raise ValueError("你還沒有離開住宅，不能作出最後指認。")
     evidence_ok, scores, missing = evidence_requirements_met(state, case)
-    correct = accused_name.strip() == case.truth.killer_name
+    correct = accused_name.strip().replace("遠", "远") == case.truth.killer_name.replace("遠", "远")
     # Physical escape and successful prosecution are separate outcomes.
     state.status = GameStatus.ESCAPED
     if correct and evidence_ok:
@@ -1007,3 +1436,13 @@ def finalize_accusation(state: GameState, case: CaseData, accused_name: str) -> 
     _event(state, "player", "final_accusation", message, player=True, killer=False,
            details={"accused": accused_name, "correct": correct, "evidence_ok": evidence_ok, "scores": scores, "missing": missing})
     return {"message": message, "scores": scores, "missing": missing, "correct": correct, "evidence_ok": evidence_ok}
+
+
+def major_action_cost(action, state=None, case=None):
+    if action.action in {"observe","explore","analyze","map","express","presence"}: return 0
+    if action.action == "move": return int(action.approach == "stealth")
+    if action.action == "take":
+        obj = accessible_item(state, case, action.target) if state is not None and case is not None else None
+        return int(bool(obj and _reach_modifier(state, obj)) or action.approach == "stealth")
+    if action.action == "hide": return int(action.placement.startswith("room:") or action.approach == "stealth")
+    return 1

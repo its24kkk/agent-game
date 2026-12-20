@@ -112,6 +112,16 @@ def main() -> None:
             print("遊戲已暫停，請重新開始一局。")
             break
         try:
+            if line == "休息" and state.night_pending:
+                result=engine.finish_night(state)
+                state=result.state
+                print("\n".join([result.player_message,*result.notices]))
+                continue
+            if line.startswith("案件整理 ") and state.night_pending:
+                result=engine.submit_nightly_review(state,line.split(" ",1)[1])
+                state=result.state
+                print(result.player_message)
+                continue
             action = parse_action(line)
             if action is None:
                 continue

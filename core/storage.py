@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+from uuid import uuid4
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +22,13 @@ class RunStore:
     def save_snapshot(self, state: GameState) -> Path:
         run_dir = self.run_dir(state.game_id)
         path = run_dir / "snapshots" / f"{state.total_actions:03d}_{state.day}_{state.slot.value}.json"
-        path.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+        # Developer polling must never read a half-written snapshot at rollover.
+        temp=path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+        try:
+            temp.write_text(state.model_dump_json(indent=2),encoding="utf-8")
+            os.replace(temp,path)
+        finally:
+            temp.unlink(missing_ok=True)
         return path
 
     def append_event(self, state: GameState, event: GameEvent) -> None:
@@ -32,3 +40,9 @@ class RunStore:
         path = self.run_dir(game_id) / "llm_calls.jsonl"
         with path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+
+    def append_intent_audit(self, game_id: str, record: dict[str, Any]) -> None:
+        from datetime import datetime, timezone
+        path = self.run_dir(game_id) / "intent_audit.jsonl"
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"timestamp": datetime.now(timezone.utc).isoformat(), **record}, ensure_ascii=False, default=str) + "\n")
