@@ -23,3 +23,6 @@ samples/*
 !.env.example
 *.bak
 .DS_Store
+runs_eval/
+
+runs_dev/

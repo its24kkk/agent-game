@@ -15,7 +15,7 @@ def collect_runs(runs_dir: Path) -> pd.DataFrame:
     for run_dir in runs_dir.iterdir():
         if not run_dir.is_dir():
             continue
-        snapshots = sorted((run_dir / "snapshots").glob("*.json"))
+        snapshots = sorted((run_dir / "snapshots").glob("*.json"), key=lambda p: (p.stat().st_mtime_ns, p.name))
         if not snapshots:
             continue
         state = json.loads(snapshots[-1].read_text(encoding="utf-8"))

@@ -17,9 +17,13 @@ game:
     - "想結束生命"
     - "不想活了"
     - "自殘"
+    - "我想自杀"
+    - "我要自杀"
+    - "想结束生命"
+    - "自残"
 
 llm:
-  provider: "openai_compatible" # 改回 "stub" 即可離線執行，不需 API Key。
+  provider: "auto" # 有有效 API Key 設定時啟用真實模型；LLM_PROVIDER=stub 明確使用離線測試。
   model: "deepseek-flash"
   base_url: "https://api.deepseek.com"
   timeout_seconds: 60

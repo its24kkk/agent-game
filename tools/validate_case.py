@@ -34,6 +34,28 @@ def validate_case(case_path: Path) -> list[str]:
         if obj.unlocks_door and obj.unlocks_door not in case.map.locked_doors:
             errors.append(f"互動物件 {obj.id} 嘗試解鎖不存在或無需上鎖的門 {obj.unlocks_door}")
 
+    for room, observation in case.room_observations.items():
+        if room not in case.map.rooms:
+            errors.append(f"觀察設定指向不存在的房間 {room}")
+        for clue_id in observation.visible_clue_ids:
+            if not any(clue.id == clue_id and clue.room == room for clue in case.clues):
+                errors.append(f"觀察設定 {room} 引用不存在或位於其他房間的線索 {clue_id}")
+
+    seen_targets = set()
+    for obj in case.investigation_targets:
+        if obj.id in seen_targets or obj.room not in case.map.rooms:
+            errors.append(f"調查目標重複或房間不存在：{obj.id}")
+        seen_targets.add(obj.id)
+        for clue_id in obj.clue_ids + obj.visible_clue_ids:
+            if not any(c.id == clue_id and c.room == obj.room for c in case.clues):
+                errors.append(f"{obj.id} 引用無效線索 {clue_id}")
+        for item_id in obj.item_ids + obj.visible_item_ids:
+            if not any(item.id == item_id and item.room == obj.room for item in case.items):
+                errors.append(f"{obj.id} 引用無效物品 {item_id}")
+
+    for group in case.fixture_groups:
+        if len(group)<2 or not set(group)<=seen_targets:
+            errors.append("物件關聯組包含未知目標或數量不足。")
     total_score = sum(clue.score for clue in case.clues)
     total_threshold = sum(case.conviction_points.values())
     if total_score < 2 * total_threshold:
@@ -54,6 +76,11 @@ def validate_case(case_path: Path) -> list[str]:
     if not required_keys.issubset(item_ids):
         errors.append(f"缺少逃脫鑰匙：{sorted(required_keys - item_ids)}")
 
+    if not set(case.npc_background.get("known_item_ids",[])) <= item_ids:
+        errors.append("人物已知物品包含不存在的 ID")
+    for ref in case.npc_background.get("original_evidence_locations",[]):
+        if not any(c.id==ref.get("id") and c.room==ref.get("room") for c in case.clues):
+            errors.append(f"人物原始證物配置無效：{ref.get('id')}")
     for room, neighbors in case.map.rooms.items():
         for neighbor in neighbors:
             if neighbor not in case.map.rooms:

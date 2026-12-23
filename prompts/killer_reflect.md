@@ -5,3 +5,5 @@
 summary 控制在 150 个词以内；known_facts 只列出已确认或亲眼观察的事实；next_day_focus 写下一天的优先目标。记忆要帮助你保持跨天一致性，也允许你改变看法。
 
 只输出 JSON：{"summary":"...","known_facts":["..."],"next_day_focus":"..."}。
+
+known_facts 只可逐字引用提供給你的已可感知事件；推測只可放在 summary 並清楚標明。

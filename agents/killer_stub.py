@@ -40,13 +40,18 @@ class KillerStub:
             morning = PlanItem(slot=Slot.MORNING, objective="觀察主角的狀態與行動意圖", intended_action="observe", rationale="先判斷對方是慌亂、合作還是正在試探。")
             afternoon = PlanItem(slot=Slot.AFTERNOON, objective="確認住宅內是否有新的調查痕跡", intended_action="inspect", rationale="控制局勢，但避免過早暴露敵意。")
             evening = PlanItem(slot=Slot.EVENING, objective="處理可能暴露過往案件的風險", intended_action="destroy_evidence", rationale="若條件允許，優先保護自己的身份。")
+        candidates=state.npc_background.get("original_evidence_locations",[])
+        if candidates:
+            evening.planned_target=candidates[(state.day-1)%len(candidates)]["id"]
         return DailyPlan(items=[morning, afternoon, evening])
 
     def act(self, state: GameState, case: CaseData, persona: Persona, view: dict,
             player_action: PlayerAction | None = None) -> KillerOutput:
         name = persona.display_name
         trigger = view.get("trigger", "player_present")
-        if trigger == "slot_end":
+        if trigger=="night_start":
+            return KillerOutput(mood="tired",speech="很晚了。你先休息吧。" if state.trust<40 else "今天先到這裡吧，想休息就休息。")
+        if trigger in {"slot_end","scheduled"}:
             planned_actions = [item.get("intended_action") for item in view.get("current_plan", [])]
             kill_threshold = persona.high_affection_kill_threshold if state.affection >= 60 else persona.kill_suspicion_threshold
             final_day = max(1, state.time_limit_minutes // (24 * 60))
@@ -63,14 +68,21 @@ class KillerStub:
                     actions=[KillerToolCall(tool="inspect", args={"target": "player"})],
                     stat_proposals=[StatProposal(stat="vigilance", delta=3, reason="主角持續調查")],
                 )
-            if "destroy_evidence" in planned_actions:
+            if "destroy_evidence" in planned_actions and state.destroy_count_by_day.get(str(state.day),0)<1:
                 for clue in case.clues:
-                    clue_status = state.clue_status.get(clue.id)
-                    if clue.destroyable and clue_status is not None and clue_status.value in {"hidden", "revealed"} and clue.id not in state.inventory:
-                        return KillerOutput(
-                            thought=f"依照今日計畫，在主角不在場時處理 {clue.id}，降低舊案被串聯的風險。",
-                            actions=[KillerToolCall(tool="destroy_evidence", args={"clue_id": clue.id})],
-                        )
+                    targets={p.get("planned_target") for p in view.get("current_plan",[]) if p.get("intended_action")=="destroy_evidence" and p.get("planned_target")}
+                    if not clue.destroyable or (targets and clue.id not in targets): continue
+                    room=clue.room
+                    if room==state.killer_room:
+                        if state.clue_status.get(clue.id).value in {"hidden","revealed"}:
+                            return KillerOutput(actions=[KillerToolCall(tool="destroy_evidence",args={"clue_id":clue.id})])
+                    elif room in case.map.rooms.get(state.killer_room,[]):
+                        calls=[]
+                        if state.door_locked.get(room):
+                            if not any(i.id in persona.killer_keys and room in i.opens for i in case.items): continue
+                            calls.append(KillerToolCall(tool="unlock",args={"door":room}))
+                        calls.append(KillerToolCall(tool="move",args={"room":room}))
+                        return KillerOutput(actions=calls)
             if state.suspicion >= 40 and state.killer_room != state.player_room:
                 target = "hall" if state.killer_room != "hall" else "study"
                 if target in case.map.rooms.get(state.killer_room, []) and not state.door_locked.get(target, False):
@@ -78,7 +90,19 @@ class KillerStub:
                                         actions=[KillerToolCall(tool="move", args={"room": target})])
             return KillerOutput(thought="維持計畫，繼續觀察局勢。")
 
-        if view.get("visible_player_items"):
+        if trigger == "player_attempt":
+            if player_action and player_action.action in {"take","unlock","search","move"}:
+                if state.vigilance>=65 or state.suspicion>=60:
+                    return KillerOutput(intervention="block", mood="tense",speech="先停下。",attention="player")
+                if state.suspicion>=30 and state.vigilance>=55 and state.trust<45 and not any(e.event_type=="encounter" and "要求你先停下" in e.message and e.day==state.day and e.slot==state.slot for e in state.events[-6:]):
+                    return KillerOutput(intervention="ask",speech="你打算做什麼？",attention="player")
+            return KillerOutput(attention="player")
+        if trigger == "heard_sound":
+            # Hearing never grants exact origin or knowledge of another room.
+            if player_action and player_action.action == "talk":
+                return KillerOutput(thought="聽到有人聲。", speech="怎麼了？", speech_volume="loud")
+            return KillerOutput(thought="聽見不明動靜，暫時留意。")
+        if view.get("visible_police_items",view.get("visible_player_items")):
             return KillerOutput(
                 thought="主角身上出現了與警方有關的物品，必須確認其來源。",
                 speech="這件東西，你從哪裡拿到的？",
@@ -89,6 +113,14 @@ class KillerStub:
                 ],
             )
 
+        if player_action and player_action.action == "social":
+            if state.fear>=60 or state.suspicion>=65:
+                return KillerOutput(contact_response="refuse",mood="tense",speech="先別靠這麼近。")
+            if player_action.speech:
+                response=self._respond_to_dialogue(state,persona,player_action.model_copy(update={"action":"talk","text":player_action.speech}))
+                response.contact_response="accept" if state.affection>=40 and state.trust>=25 else "avoid"
+                return response
+            return KillerOutput(contact_response="accept" if state.affection>=40 and state.trust>=25 else "avoid",visible_behavior="他略微偏頭，留意你的舉動。")
         if player_action and player_action.action == "talk" and player_action.text:
             return self._respond_to_dialogue(state, persona, player_action)
 
@@ -102,7 +134,7 @@ class KillerStub:
                 ],
             )
 
-        return KillerOutput(thought="觀察主角，保持表面上的平靜。", speech="還有什麼需要嗎？")
+        return KillerOutput(thought="觀察主角，保持表面上的平靜。")
 
     def _respond_to_dialogue(self, state: GameState, persona: Persona, action: PlayerAction) -> KillerOutput:
         name = persona.display_name
@@ -153,8 +185,8 @@ class KillerStub:
         else:
             proposals.append(StatProposal(stat="respect", delta=1, reason="玩家保持交流並提出具體問題"))
             previous = next((turn.get("text", "") for turn in reversed(state.conversation_history[:-1]) if turn.get("speaker") == "player"), None)
-            if previous:
-                response = f"你剛才也問過類似的問題。你似乎一直在確認同一件事。"
+            if previous and _normalize(previous)==normalized:
+                response = "我聽清楚了。你特地再說一遍，是想讓我明白什麼？"
             else:
                 response = "我在聽。你可以直接說，不必把每句話都包裝成試探。"
 
@@ -207,14 +239,14 @@ class KillerAgent:
         system = _read_prompt("killer_plan.md").replace("{{killer_name}}", persona.display_name)
         pressure = calculate_story_pressure(state)
         max_days = max(1, state.time_limit_minutes // (24 * 60))
-        user = f"第 {state.day}/{max_days} 天，時段 {state.slot.value}。story_pressure={pressure}/100，剩餘天數={max(0, max_days - state.day)}。性格：{persona.model_dump_json()}\n近期記憶：{state.memory_summaries[-3:]}\n目前位置：{state.killer_room}。"
+        user = f"第 {state.day}/{max_days} 天，時段 {state.slot.value}。story_pressure={pressure}/100，剩餘天數={max(0, max_days - state.day)}。性格：{persona.model_dump_json()}\n住宅原始配置與自身已知事項：{state.npc_background}\n前日實際計畫結果：{state.plan_history.get(str(state.day-1),[])}\n近期記憶：{state.memory_summaries[-3:]}\n上次反思的優先目標：{state.npc_next_day_focus}\n已確認的觀察：{state.known_facts[-10:]}\n目前位置：{state.killer_room}。若為開局，可選擇 initial_room（hall/kitchen/study/basement）符合晨間目標，否則 null。"
         return self.gateway.generate_json(DailyPlan, system, user, lambda: self.stub.plan(state),
                                           game_id=state.game_id, call_type="killer_plan")
 
     def act(self, state: GameState, case: CaseData, persona: Persona, view: dict,
             player_action: PlayerAction | None = None) -> KillerOutput:
         system = _read_prompt("killer_act.md").replace("{{killer_name}}", persona.display_name)
-        user = f"凶手視角資料（只包含可見資訊）：\n{view}\n\n玩家本次可見輸入：{player_action.model_dump(mode='json') if player_action else '無；時段結束'}"
+        user = f"凶手視角資料（只包含可見資訊）：\n{view}\n\n玩家本次可見輸入：{player_action.model_dump(mode='json') if player_action else '沒有玩家新行動；依 trigger 判斷自主行程'}"
         return self.gateway.generate_json(KillerOutput, system, user,
                                           lambda: self.stub.act(state, case, persona, view, player_action),
                                           game_id=state.game_id, call_type="killer_act")
@@ -222,7 +254,7 @@ class KillerAgent:
     def reflect(self, state: GameState, persona: Persona) -> ReflectionOutput:
         system = _read_prompt("killer_reflect.md").replace("{{killer_name}}", persona.display_name)
         visible_events = [event.message for event in state.events if event.visible_to_killer][-12:]
-        conversations = state.conversation_history[-8:]
+        conversations = [e.message for e in state.events if e.visible_to_killer and e.event_type in {"player_talk","killer_speech","heard_sound"}][-8:]
         user = f"第 {state.day} 天結束。凶手可回憶的事件：{visible_events}\n最近對話：{conversations}\n既有記憶：{state.memory_summaries[-3:]}\n性格：{persona.display_name}"
         return self.gateway.generate_json(ReflectionOutput, system, user, lambda: self.stub.reflect(state),
                                           game_id=state.game_id, call_type="killer_reflect")

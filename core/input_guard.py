@@ -15,14 +15,15 @@ META_PATTERNS = [
     r"作為\s*ai",
     r"作為人工智能",
     r"你是(一個|个)?(語言模型|语言模型|ai)",
-    r"遊戲規則|游戏规则|第四面牆|第四面墙",
+    r"第四面牆|第四面墙",
 ]
 
 
 def inspect_player_input(action: PlayerAction) -> str | None:
-    if not action.text:
+    raw = " ".join(x for x in (action.text, action.target, action.speech) if x)
+    if not raw.strip():
         return None
-    text = action.text.strip()
+    text = re.sub(r"[\s\-_·.。]+", "", raw.lower())
     for pattern in META_PATTERNS:
         if re.search(pattern, text, flags=re.IGNORECASE):
             return "要求角色跳出場景或操作隱藏系統指令"

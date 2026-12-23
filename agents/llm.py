@@ -22,6 +22,9 @@ class LLMConfig:
         self.model = os.getenv("LLM_MODEL", raw.get("model", "small-model"))
         self.base_url = os.getenv("LLM_BASE_URL", raw.get("base_url", "https://api.openai.com/v1"))
         self.api_key = os.getenv("LLM_API_KEY", "")
+        if self.provider == "auto":
+            self.provider = "openai_compatible" if self.api_key and not self.api_key.startswith("sk-在這裡") else "stub"
+
         self.timeout_seconds = float(os.getenv("LLM_TIMEOUT_SECONDS", raw.get("timeout_seconds", 20)))
         self.temperature = float(raw.get("temperature", 0.35))
         self.max_retries = int(raw.get("max_retries", 1))
@@ -98,6 +101,9 @@ class LLMGateway:
     def __init__(self, config: LLMConfig, store=None) -> None:
         self.config = config
         self.store = store
+        self.latest_calls = {}
+        if config.provider not in {"stub", "openai_compatible"}:
+            raise ValueError(f"不支援的 LLM_PROVIDER：{config.provider}")
         self.provider = OpenAICompatibleProvider(config) if config.provider == "openai_compatible" else None
 
     def generate_json(
@@ -139,6 +145,10 @@ class LLMGateway:
         return result
 
     def _log(self, game_id: str, call_type: str, system_prompt: str, user_prompt: str, output: dict[str, Any], meta: dict[str, Any], started: float, valid: bool) -> None:
+        # Record mode independently of file storage; never expose secrets or raw errors in player UI.
+        self.latest_calls.setdefault(game_id,{})[call_type]={"provider":meta.get("provider"),"model":meta.get("model"),"fallback":bool(meta.get("fallback")), "schema_valid":valid}
+        if len(self.latest_calls)>256:
+            self.latest_calls.pop(next(iter(self.latest_calls)))
         if self.store is None:
             return
         self.store.append_llm_log(game_id, {
@@ -146,6 +156,7 @@ class LLMGateway:
             "call_type": call_type,
             "system_prompt_chars": len(system_prompt),
             "user_prompt_chars": len(user_prompt),
+            "agent_input": user_prompt,
             "output": output,
             "metadata": meta,
             "duration_ms": round((time.perf_counter() - started) * 1000, 2),

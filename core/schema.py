@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class StrictModel(BaseModel):
@@ -74,6 +74,7 @@ class Clue(ImmutableModel):
     type: ClueType
     score: int = Field(ge=1, le=5)
     portable: bool = True
+    direct_reach_min_cm: int | None = Field(default=None, ge=140, le=209)
     destroyable: bool = False
     description: str
     aliases: list[str] = Field(default_factory=list)
@@ -89,6 +90,7 @@ class Item(ImmutableModel):
     opens: list[str] = Field(default_factory=list)
     description: str = ""
     portable: bool = True
+    direct_reach_min_cm: int | None = Field(default=None, ge=140, le=209)
     discovery_dc: int = Field(default=10, ge=1, le=30)
 
 
@@ -108,6 +110,7 @@ class Interactable(ImmutableModel):
     requires_flags: list[str] = Field(default_factory=list)
     repeatable: bool = False
     noisy: bool = False
+    direct_reach_min_cm: int | None = Field(default=None, ge=140, le=209)
 
 
 class EscapeRoute(ImmutableModel):
@@ -117,6 +120,29 @@ class EscapeRoute(ImmutableModel):
     description: str
     max_actions: int = Field(default=45, ge=1, le=100)
     requirements: dict[str, Any] = Field(default_factory=dict)
+
+
+class RoomObservation(ImmutableModel):
+    detail: str
+    lead: str = ""
+    unsuccessful_detail: str
+    visible_clue_ids: list[str] = Field(default_factory=list)
+
+
+class InvestigationTarget(ImmutableModel):
+    id: str
+    room: str
+    name: str
+    aliases: list[str] = Field(default_factory=list)
+    public_description: str
+    detail: str
+    lead: str = ""
+    unsuccessful_detail: str
+    clue_ids: list[str] = Field(default_factory=list)
+    item_ids: list[str] = Field(default_factory=list)
+    visible_clue_ids: list[str] = Field(default_factory=list)
+    visible_item_ids: list[str] = Field(default_factory=list)
+    difficulty: int = Field(default=10, ge=1, le=30)
 
 
 class CaseData(ImmutableModel):
@@ -129,13 +155,18 @@ class CaseData(ImmutableModel):
     items: list[Item]
     conviction_points: dict[str, int]
     fake_identity: dict[str, Any]
+    suspects: list[str] = Field(default_factory=list)  # optional case-authored public candidate names
     escape_routes: list[EscapeRoute] = Field(default_factory=list)
     interactables: list[Interactable] = Field(default_factory=list)
     # Scene affordances are available materials/features, not pre-scripted escape routes.
     environmental_features: dict[str, list[str]] = Field(default_factory=dict)
     scene_descriptions: dict[str, str] = Field(default_factory=dict)
+    room_observations: dict[str, RoomObservation] = Field(default_factory=dict)
+    investigation_targets: list[InvestigationTarget] = Field(default_factory=list)
+    fixture_groups: list[list[str]] = Field(default_factory=list)
     public_brief: list[str] = Field(default_factory=list)
     day_transition_texts: dict[str, str] = Field(default_factory=dict)
+    npc_background: dict[str, Any] = Field(default_factory=dict)
     max_days: int = 5
     slots: list[Slot] = Field(default_factory=lambda: [Slot.MORNING, Slot.AFTERNOON, Slot.EVENING])
 
@@ -164,6 +195,8 @@ class PlanItem(StrictModel):
     objective: str
     intended_action: str = "observe"
     rationale: str = ""
+    planned_target: str = ""
+    status: Literal["pending","completed","deferred"] = "pending"
 
 
 class KillerToolCall(StrictModel):
@@ -173,6 +206,10 @@ class KillerToolCall(StrictModel):
         "lock",
         "unlock",
         "inspect",
+        "interact",
+        "take_item",
+        "drop_item",
+        "give_item",
         "destroy_evidence",
         "update_plan",
         "attempt_kill",
@@ -195,6 +232,13 @@ class WorldProposal(StrictModel):
 class KillerOutput(StrictModel):
     thought: str = ""
     speech: str | None = None
+    speech_volume: Literal["whisper","normal","loud"] = "normal"
+    visible_behavior: str = ""
+    mood: Literal["calm","tense","irritated","pleased","tired","uncertain"] | None = None
+    displayed_mood: Literal["calm","tense","irritated","pleased","tired","uncertain"] | None = None
+    intervention: Literal["allow","ask","block"] = "allow"
+    contact_response: Literal["accept","avoid","refuse","neutral"] = "neutral"
+    attention: Literal["player","surroundings","task","elsewhere"] | None = None
     actions: list[KillerToolCall] = Field(default_factory=list)
     stat_proposals: list[StatProposal] = Field(default_factory=list)
     world_proposals: list[WorldProposal] = Field(default_factory=list)
@@ -203,6 +247,7 @@ class KillerOutput(StrictModel):
 
 
 class DailyPlan(StrictModel):
+    initial_room: str | None = None
     items: list[PlanItem] = Field(min_length=3, max_length=5)
 
 
@@ -238,6 +283,8 @@ class ClaimRecord(StrictModel):
 class GameEvent(StrictModel):
     event_id: str = Field(default_factory=lambda: str(uuid4()))
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    sequence: int = 0
+    game_minute: int = 0
     day: int
     slot: Slot
     actor: str
@@ -256,6 +303,7 @@ class PlayerAction(StrictModel):
         "unlock",
         "hide",
         "talk",
+        "social",
         "escape",
         "wait",
         "accuse",
@@ -263,10 +311,105 @@ class PlayerAction(StrictModel):
         "interact",
         "observe",
         "use_item",
+        "explore",
+        "analyze",
+        "map",
+        "express",
+        "presence",
+        "hangup",
     ]
-    target: str | None = None
-    text: str | None = None
+    target: str | None = Field(default=None, max_length=200)
+    text: str | None = Field(default=None, max_length=1000)
+    speech: str | None = Field(default=None, max_length=1000)  # spoken words in a combined social action
     approach: str = "auto"
+    volume: Literal["whisper","normal","loud"] = "normal"
+    placement: str = ""
+
+
+BASE_SKILLS = {"observation": 3, "reasoning": 3, "persuasion": 1, "deception": 2, "stealth": 1, "dexterity": 1, "composure": 2}
+SKILL_LABELS = {"observation": "觀察力", "reasoning": "邏輯", "persuasion": "說服", "deception": "欺瞞", "stealth": "潛行", "dexterity": "敏捷", "composure": "鎮定"}
+HEIGHT_BANDS = [(h, h+9) for h in range(140, 210, 10)]
+
+class PlayerProfile(StrictModel):
+    name: str = Field(min_length=1, max_length=30)
+    height_min: int
+    height_max: int
+    allocation: dict[str, int]
+    @model_validator(mode="after")
+    def validate_creation(self):
+        if not self.name.strip() or any(ord(c)<32 for c in self.name):
+            raise ValueError("請填寫有效姓名")
+        if (self.height_min, self.height_max) not in HEIGHT_BANDS:
+            raise ValueError("請選擇有效身高區間")
+        if set(self.allocation) != set(BASE_SKILLS) or sum(self.allocation.values()) != 9:
+            raise ValueError("必須分配全部 9 點")
+        if any(v < 0 or v + BASE_SKILLS[k] > 7 for k,v in self.allocation.items()):
+            raise ValueError("額外點數不能為負，單項最終加值最多 +7")
+        return self
+
+class ReconstructionReview(StrictModel):
+    supported: bool = False
+    evidence_ids: list[str] = Field(default_factory=list)
+    feedback: str = ""
+
+
+class OutsideResponse(StrictModel):
+    reply: str = ""
+    arrival_minutes: int = Field(default=90, ge=45, le=180)
+
+
+class PhoneReply(StrictModel):
+    speech: str = Field(min_length=1, max_length=1000)
+    end_call: bool = False
+    accepts_help: bool = False
+
+
+class PhoneConversation(StrictModel):
+    contact_id: str = Field(default_factory=lambda: str(uuid4()))
+    name: str
+    room: str
+    dialed: str
+    history: list[dict[str, str]] = Field(default_factory=list)
+    started_minute: int = 0
+    ended_minute: int | None = None
+
+
+class FixtureState(StrictModel):
+    condition: Literal["original","disturbed","open","closed","marked"] = "original"
+    integrity: Literal["intact","damaged","destroyed"] = "intact"
+    powered: bool = False
+    enabled: bool = True
+    trace: int = Field(default=0, ge=0, le=3)
+    version: int = Field(default=0, ge=0)
+    changed_by: str = ""
+    last_change: int = 0
+
+
+class GMDecision(StrictModel):
+    status: Literal["ready","clarify","rejected"] = "clarify"
+    target: str = ""
+    operation: Literal["restore","rearrange","clean","mark","open","close","inspect","handle","destroy","damage","repair","activate","deactivate","use"] = "handle"
+    skill: Literal["observation","reasoning","dexterity","stealth","composure"] = "dexterity"
+    difficulty: int = Field(default=10, ge=5, le=22)
+    requires_check: bool = False
+    time_minutes: int = Field(default=3, ge=1, le=30)
+    reason: str = ""
+
+
+class OrdinaryObjectProposal(StrictModel):
+    plausible: bool = False
+    kind: Literal["portable","fixture","device"] = "portable"
+    concealed: bool = False
+    description: str = Field(default="", max_length=200)
+    reason: str = Field(default="", max_length=200)
+
+
+class WorldFixture(StrictModel):
+    id: str
+    name: str
+    room: str
+    kind: Literal["fixture","device"] = "fixture"
+    description: str = ""
 
 
 class GameState(StrictModel):
@@ -285,12 +428,27 @@ class GameState(StrictModel):
     player_room: str = "cell"
     killer_room: str = "hall"
     door_locked: dict[str, bool] = Field(default_factory=dict)
+    fixtures: dict[str, FixtureState] = Field(default_factory=dict)
+    item_placements: dict[str, str] = Field(default_factory=dict)
+    npc_inventory: list[str] = Field(default_factory=list)
+    npc_known_items: list[str] = Field(default_factory=list)
+    npc_background: dict[str, Any] = Field(default_factory=dict)
+    fixture_observations: dict[str, dict[str, str]] = Field(default_factory=dict)
+    npc_fixture_knowledge: dict[str, int] = Field(default_factory=dict)
+    npc_next_action_minute: int = 60
+    npc_next_day_focus: str = ""
     inventory: list[str] = Field(default_factory=list)
+    carried_storage: dict[str, str] = Field(default_factory=dict)
+    dropped_clue_locations: dict[str, str] = Field(default_factory=dict)
+    dynamic_items: dict[str, Item] = Field(default_factory=dict)
+    dynamic_fixtures: dict[str, WorldFixture] = Field(default_factory=dict)
     item_locations: dict[str, str] = Field(default_factory=dict)
     discovered_items: list[str] = Field(default_factory=list)
     hidden_items: dict[str, list[str]] = Field(default_factory=dict)
     clue_status: dict[str, ClueStatus] = Field(default_factory=dict)
     discovered_clues: list[str] = Field(default_factory=list)
+    reconstructed_case: bool = False
+    reconstructed_suspect: str = ""
     affection: int = 30
     trust: int = 20
     respect: int = 20
@@ -300,20 +458,27 @@ class GameState(StrictModel):
     cognition_stage: CognitionStage = CognitionStage.UNAWARE
     relationship_history: list[dict[str, Any]] = Field(default_factory=list)
     conversation_history: list[dict[str, Any]] = Field(default_factory=list)
+    phone_session: PhoneConversation | None = None
+    phone_history: list[PhoneConversation] = Field(default_factory=list)
+    conversation_session_target: str = "killer"
     conversation_session_active: bool = False
     conversation_session_room: str | None = None
     conversation_session_day: int | None = None
     conversation_session_slot: Slot | None = None
     conversation_turns_in_session: int = 0
-    player_skills: dict[str, int] = Field(default_factory=lambda: {
-        "observation": 3,
-        "reasoning": 3,
-        "persuasion": 1,
-        "deception": 2,
-        "stealth": 1,
-        "dexterity": 1,
-        "composure": 2,
-    })
+    player_profile: PlayerProfile | None = None
+    player_skills: dict[str, int] = Field(default_factory=lambda: dict(BASE_SKILLS))
+    perception_cache: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    deferred_actions: list[dict[str, Any]] = Field(default_factory=list)
+    observed_actor: dict[str, str] = Field(default_factory=dict)
+    npc_mood: str = "calm"
+    npc_displayed_mood: str = "calm"
+    npc_behavior_revision: int = 0
+    social_proximity: Literal["separate","near","contact"] = "separate"
+    night_pending: bool = False
+    night_action_used: bool = False
+    nightly_reviews: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    npc_attention: str = "task"
     skill_checks: list[dict[str, Any]] = Field(default_factory=list)
     world_flags: dict[str, bool] = Field(default_factory=dict)
     world_values: dict[str, Any] = Field(default_factory=dict)
@@ -322,6 +487,7 @@ class GameState(StrictModel):
     open_threads: list[str] = Field(default_factory=list)
     clue_search_attempts: dict[str, int] = Field(default_factory=dict)
     last_player_intent: str | None = None
+    plan_history: dict[str, list[PlanItem]] = Field(default_factory=dict)
     daily_plan: list[PlanItem] = Field(default_factory=list)
     memory_summaries: list[str] = Field(default_factory=list)
     known_facts: list[str] = Field(default_factory=list)
@@ -333,8 +499,11 @@ class GameState(StrictModel):
     destroy_count_by_day: dict[str, int] = Field(default_factory=dict)
     plan_updates_by_slot: dict[str, int] = Field(default_factory=dict)
     searched_rooms: list[str] = Field(default_factory=list)
+    observed_rooms: list[str] = Field(default_factory=list)
+    visited_rooms: list[str] = Field(default_factory=lambda: ["cell"])
     status: GameStatus = GameStatus.ONGOING
     ending_reason: str | None = None
+    accused_name: str | None = None
     escape_pending: bool = False
     escape_route: str | None = None
     escape_chance: bool = False
@@ -343,8 +512,11 @@ class GameState(StrictModel):
 
 class TurnResult(StrictModel):
     state: GameState
+    outcome: Literal["executed", "rejected", "clarify", "paused"] = "executed"
     player_message: str
     narration: str = ""
+    encountered: bool = False
+    movement_incomplete: bool = False
     killer_speech: str | None = None
     notices: list[str] = Field(default_factory=list)
     rejected: list[dict[str, Any]] = Field(default_factory=list)
