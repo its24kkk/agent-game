@@ -18,6 +18,7 @@ from .schema import (
     GameStatus,
     KillerOutput,
     KillerToolCall,
+    MemoryEntry,
     Persona,
     PlayerAction,
     Slot,
@@ -50,14 +51,16 @@ def kill_gate_open(state: GameState, persona) -> bool:
     Previously suspicion had to reach the persona threshold (90) or story
     pressure 85, which real-model play never reached, so the death ending
     was unreachable in API games. Once identity is exposed (suspicion>=70)
-    and suspicion is still climbing past 75, direct conflict is allowed;
-    the model may equally negotiate, flee, or destroy evidence instead.
+    and suspicion is still climbing past the difficulty gate (default 75),
+    direct conflict is allowed; the model may equally negotiate, flee, or
+    destroy evidence instead.
     """
     threshold = persona.high_affection_kill_threshold if state.affection >= 60 else persona.kill_suspicion_threshold
+    exposed_gate = {"story": 85, "normal": 75, "hardcore": 65}.get(state.difficulty, 75)
     final_day = max(1, state.time_limit_minutes // (24 * 60))
     return (
         state.suspicion >= threshold
-        or (state.cognition_stage == CognitionStage.EXPOSED and state.suspicion >= 75)
+        or (state.cognition_stage == CognitionStage.EXPOSED and state.suspicion >= exposed_gate)
         or calculate_story_pressure(state) >= 85
         or (state.day >= final_day and state.slot == Slot.EVENING)
     )
@@ -191,19 +194,36 @@ def _event(
     return event
 
 
-def _roll_check(state: GameState, skill: str, difficulty: int, label: str, *, advantage: bool = False) -> dict[str, Any]:
+def _roll_check(
+    state: GameState,
+    skill: str,
+    difficulty: int,
+    label: str,
+    *,
+    advantage: bool = False,
+    disadvantage: bool = False,
+) -> dict[str, Any]:
+    dc_offset = {"story": -2, "normal": 0, "hardcore": 2}.get(state.difficulty, 0)
+    effective_dc = max(5, min(25, difficulty + dc_offset))
+    # Advantage and disadvantage cancel each other out (5e-style).
+    eff_adv = advantage and not disadvantage
+    eff_dis = disadvantage and not advantage
     modifier = int(state.player_skills.get(skill, 0))
     stable_label = sum((index + 1) * ord(char) for index, char in enumerate(label))
     roll_seed = state.seed * 1_000_003 + state.total_actions * 9_176 + state.elapsed_minutes * 37 + stable_label
     rng = random.Random(roll_seed)
-    rolls = [rng.randint(1, 20), rng.randint(1, 20)] if advantage else [rng.randint(1, 20)]
-    natural = max(rolls) if advantage else rolls[0]
+    if eff_adv or eff_dis:
+        rolls = [rng.randint(1, 20), rng.randint(1, 20)]
+        natural = max(rolls) if eff_adv else min(rolls)
+    else:
+        rolls = [rng.randint(1, 20)]
+        natural = rolls[0]
     total = natural + modifier
     if natural == 20:
         outcome = "critical_success"
     elif natural == 1:
         outcome = "critical_failure"
-    elif total >= difficulty:
+    elif total >= effective_dc:
         outcome = "success"
     else:
         outcome = "failure"
@@ -211,17 +231,18 @@ def _roll_check(state: GameState, skill: str, difficulty: int, label: str, *, ad
         "skill": skill,
         "natural_roll": natural,
         "rolls": rolls,
-        "advantage": advantage,
+        "advantage": eff_adv,
+        "disadvantage": eff_dis,
         "modifier": modifier,
         "total": total,
-        "difficulty": difficulty,
+        "difficulty": effective_dc,
         "outcome": outcome,
         "label": label,
         "day": state.day,
         "slot": state.slot.value,
     }
     state.skill_checks.append(check)
-    _event(state, "system", "skill_check", f"{skill} 檢定：{natural} + {modifier} = {total} / DC {difficulty}（{outcome}）", player=True, killer=False, details=check)
+    _event(state, "system", "skill_check", f"{skill} 檢定：{natural} + {modifier} = {total} / DC {effective_dc}（{outcome}）", player=True, killer=False, details=check)
     return check
 
 
@@ -1067,6 +1088,61 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
             check = _social_check(state, action.model_copy(update={"text":speech}))
             if check: result["social_check"] = check
         result["time_cost_minutes"] = 5
+    elif action.action == "confront":
+        if not same_room_before:
+            raise ValueError(f"{killer_label}不在這裡，無法當面對質。")
+        evidence_id = _find_item_or_clue(action.target or action.text or "", state, case)
+        clue = next((c for c in case.clues if c.id == evidence_id), None) if evidence_id else None
+        has_valid_clue = (
+            clue is not None
+            and clue.id in state.discovered_clues
+            and state.clue_status.get(clue.id) in {ClueStatus.REVEALED, ClueStatus.CARRIED}
+        )
+        if has_valid_clue and clue is not None:
+            check = _roll_check(state, "reasoning", 12, f"confront:{clue.id}", advantage=True)
+            result["skill_check"] = check
+            if check["outcome"] in {"success", "critical_success"}:
+                state.respect = min(100, state.respect + 4)
+                state.fear = min(100, state.fear + 4)
+                state.suspicion = min(100, state.suspicion + 12)
+                state.narrative_edge = min(3, state.narrative_edge + 1)
+                exposed_any = False
+                for mem in state.structured_memories:
+                    if mem.kind == "lie" and mem.status == "active":
+                        mem.status = "exposed"
+                        if clue.id not in mem.evidence_refs:
+                            mem.evidence_refs.append(clue.id)
+                        mem.weight = 5
+                        exposed_any = True
+                if not exposed_any:
+                    _add_memory(
+                        state, "confrontation", "player", f"confront_{clue.id}",
+                        f"玩家出示線索 {clue.id} 當面對質並拆穿破綻。",
+                        status="exposed", evidence_refs=[clue.id], weight=4,
+                    )
+                if clue.destroyable and state.clue_status.get(clue.id) == ClueStatus.REVEALED and clue.id not in state.exposed_clues_to_killer:
+                    state.exposed_clues_to_killer.append(clue.id)
+                result["message"] = f"你亮出線索（{clue.description[:28]}…）當面對質，{killer_label}的說辭出現明顯破綻，短暫陷入被動。"
+            else:
+                state.vigilance = min(100, state.vigilance + 5)
+                state.suspicion = min(100, state.suspicion + 6)
+                if clue.destroyable and state.clue_status.get(clue.id) == ClueStatus.REVEALED and clue.id not in state.exposed_clues_to_killer:
+                    state.exposed_clues_to_killer.append(clue.id)
+                result["message"] = f"你試圖以線索對質，但{killer_label}冷靜地轉移了話題，反而提高了對你的警覺。"
+        else:
+            check = _roll_check(state, "composure", 13, f"confront:bluff:{action.text or ''}", disadvantage=True)
+            result["skill_check"] = check
+            if check["outcome"] in {"success", "critical_success"}:
+                state.suspicion = min(100, state.suspicion + 5)
+                result["message"] = f"你沒有拿出實證，但穩住了氣勢；{killer_label}一時無法確認你究竟掌握了多少。"
+            else:
+                state.respect = max(0, state.respect - 3)
+                state.vigilance = min(100, state.vigilance + 6)
+                state.suspicion = min(100, state.suspicion + 6)
+                result["message"] = f"你空口指責卻拿不出實證，{killer_label}看出你在虛張聲勢。"
+        result["spoken_text"] = action.text or f"用證據與{killer_label}對質"
+        result["time_cost_minutes"] = 10
+
     elif action.action == "interact":
         result.update(_resolve_interaction(state, case, action, gm_decision))
 
@@ -1116,6 +1192,19 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
     after_same_room = state.player_room == state.killer_room
     if not after_same_room: state.social_proximity="separate"
     visible_to_killer = (same_room_before or after_same_room) and not result.get("unnoticed", False)
+    # Detect broken cooperation promise if caught investigating restricted areas.
+    if visible_to_killer and (
+        (action.action in {"search", "unlock"} and state.player_room in {"study", "basement"})
+        or (action.action == "unlock" and action.target in {"study", "basement", "exit"})
+    ):
+        for mem in state.structured_memories:
+            if mem.kind == "promise" and mem.actor == "player" and mem.status == "active":
+                mem.status = "broken"
+                mem.weight = 5
+                state.trust = max(0, state.trust - 8)
+                state.suspicion = min(100, state.suspicion + 10)
+                _event(state, "killer", "promise_broken", f"{killer_label}撞見你違背先前的承諾，信任明顯動搖。", player=True, killer=True)
+                break
     event_message = result.get("message", "行動完成。")
     details = {"action": action.action, "room_before": before_room, "room_after": state.player_room}
     if action.action == "take" and result.get("taken"):
@@ -1224,6 +1313,43 @@ def social_release_score(state: GameState) -> float:
     return state.trust + state.respect + state.affection * 0.25 - state.suspicion * 0.7 - state.fear * 0.4
 
 
+def _add_memory(
+    state: GameState,
+    kind: str,
+    actor: str,
+    topic: str,
+    summary: str,
+    *,
+    status: str = "active",
+    evidence_refs: list[str] | None = None,
+    weight: int = 2,
+) -> MemoryEntry:
+    for existing in state.structured_memories:
+        if existing.kind == kind and existing.actor == actor and existing.topic == topic:
+            existing.summary = summary
+            existing.status = status  # type: ignore[assignment]
+            existing.weight = max(existing.weight, weight)
+            if evidence_refs:
+                for ref in evidence_refs:
+                    if ref not in existing.evidence_refs:
+                        existing.evidence_refs.append(ref)
+            return existing
+    entry = MemoryEntry(
+        kind=kind,  # type: ignore[arg-type]
+        actor=actor,  # type: ignore[arg-type]
+        topic=topic,
+        summary=summary,
+        day=state.day,
+        slot=state.slot,
+        status=status,  # type: ignore[arg-type]
+        evidence_refs=list(evidence_refs or []),
+        weight=weight,
+    )
+    state.structured_memories.append(entry)
+    state.structured_memories = state.structured_memories[-30:]
+    return entry
+
+
 def _record_claim(state: GameState, case: CaseData, text: str, tags: list[str]) -> None:
     statuses = [case.truth.claim_truth[tag] for tag in tags if tag in case.truth.claim_truth]
     if statuses and all(statuses):
@@ -1235,6 +1361,8 @@ def _record_claim(state: GameState, case: CaseData, text: str, tags: list[str]) 
     refs = [tag for tag in tags if tag in case.truth.claim_truth]
     state.claims.append(ClaimRecord(day=state.day, slot=state.slot, text=text, tags=tags,
                                     truth_status=truth_status, truth_refs=refs))
+    if truth_status == TruthStatus.FALSE and refs:
+        _add_memory(state, "lie", "killer", refs[0], f"沈遠曾聲稱：{text[:60]}", status="active", weight=3)
 
 
 def _execute_attempt_kill(state: GameState, case: CaseData, persona: Persona) -> str:
@@ -1548,6 +1676,9 @@ def apply_killer_output(
     suspicion_minimum = 0
     if social_action and player_action is not None:
         spoken_text = player_action.speech or player_action.text or ""
+        norm_promise = _normalize(spoken_text)
+        if _contains_any(norm_promise, ["不报警", "不会报警", "不追究", "配合你的安排", "答应你", "我保证"]):
+            _add_memory(state, "promise", "player", "cooperation_promise", f"玩家承諾：{spoken_text[:60]}", status="active", weight=3)
         dialogue_tones = _dialogue_tones(spoken_text, player_action.approach)
         normalized_spoken = _normalize(spoken_text)
         prior_hostile = 0
@@ -1625,6 +1756,10 @@ def apply_killer_output(
             rejected.append({"flag": proposal.flag, "reason": f"{persona.display_name}不在場，不能當面提出帶你離開。"})
             continue
         state.world_flags[proposal.flag] = proposal.value
+        if proposal.flag == "killer_made_promise" and proposal.value:
+            _add_memory(state, "promise", "killer", "killer_promise", proposal.reason or f"{persona.display_name}作出了一項承諾。", weight=3)
+        elif proposal.flag == "killer_shared_secret" and proposal.value:
+            _add_memory(state, "secret", "killer", "killer_secret", proposal.reason or f"{persona.display_name}透露了一項隱私。", weight=4)
         _event(state, "killer", "world_proposal_accepted", proposal.reason or f"{persona.display_name}改變了局勢：{proposal.flag}",
                player=same_room, killer=True, details={"flag": proposal.flag, "value": proposal.value})
 

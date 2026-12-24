@@ -88,6 +88,10 @@ def killer_view(state: GameState, case: CaseData, persona: dict[str, Any], trigg
         "displayed_mood":state.npc_displayed_mood,
         "own_attention": state.npc_attention,
         "memory_summaries": state.memory_summaries[-3:],
+        "structured_memories": [
+            m.model_dump(mode="json")
+            for m in sorted(state.structured_memories, key=lambda x: (x.weight, x.day), reverse=True)[:6]
+        ],
         "known_facts": state.known_facts[-10:],
         "recent_conversation": conversation,
         "visible_events": visible_events,

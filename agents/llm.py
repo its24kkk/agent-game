@@ -57,11 +57,13 @@ class OpenAICompatibleProvider:
         headers = {"Authorization": f"Bearer {self.config.api_key}", "Content-Type": "application/json"}
         json_schema = schema.model_json_schema()
         if not self.config.prefer_json_schema:
-            # JSON mode does not enforce a schema, so spell it out in the prompt.
+            # JSON mode does not enforce a schema; append a compact field contract
+            # (instead of full verbose JSON Schema) to save prompt tokens while
+            # keeping the system prompt static for provider prefix caching.
             system_prompt = (
                 system_prompt
-                + "\n\n输出必须是单个 JSON 对象，严格符合以下 JSON Schema，不得添加额外字段：\n"
-                + json.dumps(json_schema, ensure_ascii=False)
+                + "\n\n输出必须是单个 JSON 对象，仅包含以下字段（不得添加额外字段）：\n"
+                + _compact_schema_hint(schema)
             )
         body: dict[str, Any] = {
             "model": self.config.model,
@@ -239,6 +241,32 @@ def _nested_model(annotation: Any) -> type[BaseModel] | None:
         if found is not None:
             return found
     return None
+
+
+def _compact_schema_hint(schema: type[BaseModel]) -> str:
+    """Compact, deterministic field spec for JSON-mode providers (~65% fewer tokens)."""
+    def fmt_type(ann: Any) -> str:
+        from typing import get_args, get_origin
+        origin = get_origin(ann)
+        args = get_args(ann)
+        if origin is None:
+            if isinstance(ann, type) and issubclass(ann, BaseModel):
+                inner = ", ".join(f'"{k}": {fmt_type(f.annotation)}' for k, f in ann.model_fields.items())
+                return "{" + inner + "}"
+            return getattr(ann, "__name__", str(ann))
+        origin_name = getattr(origin, "__name__", str(origin))
+        if origin_name == "Literal":
+            return "|".join(json.dumps(a, ensure_ascii=False) for a in args)
+        if origin is list:
+            return f"[{fmt_type(args[0])}]" if args else "[]"
+        if origin is dict:
+            return "{key: val}"
+        if str(origin).endswith("Union") or origin_name == "UnionType":
+            return "|".join("null" if a is type(None) else fmt_type(a) for a in args)
+        return origin_name
+
+    lines = [f'  "{name}": {fmt_type(field.annotation)}' for name, field in schema.model_fields.items()]
+    return "{\n" + ",\n".join(lines) + "\n}"
 
 
 def _strict_json_schema(schema: dict[str, Any]) -> dict[str, Any]:

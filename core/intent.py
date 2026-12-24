@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 class IntentStep(StrictModel):
-    action: Literal['move', 'search', 'observe', 'talk', 'social', 'take', 'unlock', 'interact', 'use_item', 'hide', 'escape', 'wait', 'explore', 'analyze', 'map', 'express', 'presence', 'hangup']
+    action: Literal['move', 'search', 'observe', 'talk', 'social', 'confront', 'take', 'unlock', 'interact', 'use_item', 'hide', 'escape', 'wait', 'explore', 'analyze', 'map', 'express', 'presence', 'hangup']
     target: str = Field(default='', max_length=200)
     text: str = Field(default='', max_length=1000)  # exact spoken words or externally observable action, never private thoughts
     speech: str = Field(default='', max_length=1000)
@@ -58,7 +58,7 @@ class IntentExecution(StrictModel):
 
 
 ROOM_NAMES = {'cell': '護理房', 'hall': '走廊', 'study': '書房', 'kitchen': '廚房', 'basement': '地下室', 'exit': '出口'}
-ACTION_NAMES = {'move': '移動', 'search': '搜索', 'observe': '觀察', 'talk': '對話', 'social': '人物互動', 'take': '拾取', 'unlock': '解鎖', 'interact': '互動', 'use_item': '使用物品', 'hide': '隱藏', 'escape': '離開', 'wait': '等待', 'explore': '勘察', 'analyze': '分析證據', 'map': '整理地圖', 'express': '表情', 'presence': '確認在場', 'hangup': '掛斷電話'}
+ACTION_NAMES = {'move': '移動', 'search': '搜索', 'observe': '觀察', 'talk': '對話', 'social': '人物互動', 'confront': '出示證據對質', 'take': '拾取', 'unlock': '解鎖', 'interact': '互動', 'use_item': '使用物品', 'hide': '隱藏', 'escape': '離開', 'wait': '等待', 'explore': '勘察', 'analyze': '分析證據', 'map': '整理地圖', 'express': '表情', 'presence': '確認在場', 'hangup': '掛斷電話'}
 
 
 def digest(state: GameState) -> str:

@@ -9,7 +9,7 @@ from .rules import apply_killer_output, finalize_accusation, initial_state, reso
 from .input_guard import inspect_player_input
 from .exploration import known_map
 from .schema import CaseData, GameEvent, GameState, GameStatus, Persona, PlayerAction, Slot, TurnResult, PhoneConversation
-from .storage import RunStore
+from .storage import ProfileStore, RunStore
 from .visibility import killer_view, narrator_view
 
 
@@ -32,6 +32,7 @@ class GameEngine:
         self.killer = killer
         self.narrator = narrator
         self.store = store or RunStore()
+        self.profiles = ProfileStore(self.store.root)
         self.config = config or {}
         self._accusation_lock = RLock()
         game_cfg = self.config.get("game", {})
@@ -52,8 +53,11 @@ class GameEngine:
         self.max_memory_summaries = int(game_cfg.get("max_memory_summaries", 3))
         self.crisis_keywords = list(game_cfg.get("crisis_keywords", []))
 
-    def new_game(self, seed: int = 0, profile=None) -> GameState:
+    def new_game(self, seed: int = 0, profile=None, difficulty: str | None = None) -> GameState:
         state = initial_state(self.case, self.persona, seed)
+        chosen_diff = difficulty or self.config.get("game", {}).get("difficulty", "normal")
+        if chosen_diff in {"story", "normal", "hardcore"}:
+            state.difficulty = chosen_diff
         if profile is not None:
             from .schema import BASE_SKILLS, PlayerProfile
             from random import Random
@@ -434,6 +438,8 @@ class GameEngine:
 
             for event in state.events[event_start:]:
                 self.store.append_event(state, event)
+            if backup.status == GameStatus.ONGOING and state.status in {GameStatus.DEAD, GameStatus.TIMEOUT}:
+                self.profiles.record_ending(state)
             self.store.save_snapshot(state)
             return TurnResult(
                 state=state,
@@ -570,7 +576,22 @@ class GameEngine:
                 next_boundary+=self.slot_length_minutes
             elif next_tick==tick:
                 state.npc_next_action_minute=next_tick+self.npc_interval_minutes
-                if self.planning_enabled:
+                # Throttle redundant mid-slot scheduled calls during quiet waiting
+                # when player and NPC are in different rooms, suspicion is low,
+                # and no pending offscreen evidence plan needs mid-slot movement.
+                recent_player_actions = [e.event_type for e in state.events[-4:] if e.actor == "player"]
+                has_offscreen_plan = any(
+                    p.slot == state.slot and p.status == "pending" and p.intended_action == "destroy_evidence"
+                    for p in state.daily_plan
+                )
+                quiet_wait = (
+                    bool(recent_player_actions)
+                    and all(et == "player_wait" for et in recent_player_actions)
+                    and state.player_room != state.killer_room
+                    and state.suspicion < 40
+                    and not has_offscreen_plan
+                )
+                if self.planning_enabled and not quiet_wait:
                     view=killer_view(state,self.case,self.persona.model_dump(mode="json"),"scheduled")
                     if not self.memory_enabled: view["memory_summaries"]=[];view["known_facts"]=[]
                     output=self.killer.act(state,self.case,self.persona,view,None)
@@ -608,6 +629,31 @@ class GameEngine:
                 view["known_facts"] = []
             output = self.killer.act(state, self.case, self.persona, view, None)
             rejected = apply_killer_output(state, self.case, self.persona, output, None)
+            # Proactive AI fallback: if player exposed a destroyable clue without
+            # taking it, or left a locked room open under high vigilance, enforce
+            # deterministic opponent counterplay at slot end.
+            if state.status == GameStatus.ONGOING and self.planning_enabled:
+                day_key = str(state.day)
+                if state.exposed_clues_to_killer and state.destroy_count_by_day.get(day_key, 0) < 1:
+                    for cid in list(state.exposed_clues_to_killer):
+                        clue = next((c for c in self.case.clues if c.id == cid), None)
+                        if clue and clue.destroyable and state.clue_status.get(cid).value == "revealed":
+                            state.killer_room = clue.room
+                            state.clue_status[cid] = type(state.clue_status[cid]).DESTROYED
+                            state.destroy_count_by_day[day_key] = state.destroy_count_by_day.get(day_key, 0) + 1
+                            state.exposed_clues_to_killer.remove(cid)
+                            self._record(state, "killer", "offscreen_destroy_evidence",
+                                         f"{self.persona.display_name}趁隙處理掉了你先前揭露的線索 {cid}。",
+                                         player=False, killer=True, details={"clue_id": cid})
+                            break
+                elif (state.vigilance >= 70 or state.difficulty == "hardcore") and state.killer_room == "hall":
+                    for door in ("study", "basement"):
+                        if door in state.door_locked and not state.door_locked[door] and state.player_room != door:
+                            state.door_locked[door] = True
+                            self._record(state, "killer", "killer_recheck_door",
+                                         f"走廊傳來落鎖聲，{self.persona.display_name}重新鎖上了通往{door}的門。",
+                                         player=True, killer=True, details={"door": door})
+                            break
 
 
         for task in state.daily_plan:
@@ -642,6 +688,7 @@ class GameEngine:
             state.status = GameStatus.TIMEOUT
             state.ending_reason = "deadline_elapsed"
             self._record(state, "system", "timeout", f"第 {self.max_days} 天結束。你仍未找到離開住宅的方法。", player=True, killer=False)
+            self.profiles.record_ending(state)
             notices.append(f"{self.max_days} 天期限已到，遊戲結束。")
             return notices
 
@@ -799,6 +846,7 @@ class GameEngine:
         event_start = len(state.events)
         try:
             result = finalize_accusation(state, self.case, accused_name)
+            self.profiles.record_ending(state)
             for event in state.events[event_start:]:
                 self.store.append_event(state, event)
             self.store.save_snapshot(state)

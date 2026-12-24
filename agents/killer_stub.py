@@ -233,27 +233,71 @@ class KillerAgent:
         self.gateway = gateway
         self.stub = stub or KillerStub()
 
+    @staticmethod
+    def _static_persona_block(persona: Persona) -> str:
+        import json
+        payload = {
+            "display_name": persona.display_name,
+            "core_desire": persona.core_desire,
+            "sensitive_points": persona.sensitive_points,
+            "preferred_behaviors": persona.preferred_behaviors,
+            "lie_style": persona.lie_style,
+            "social_boundaries": persona.social_boundaries,
+            "attachment_style": persona.attachment_style,
+            "dialogue_style": persona.dialogue_style,
+            "private_motives": persona.private_motives,
+            "relationship_patterns": persona.relationship_patterns,
+        }
+        return "\n\n角色固定設定（整局不變）：\n" + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
     def plan(self, state: GameState, persona: Persona) -> DailyPlan:
-        system = _read_prompt("killer_plan.md").replace("{{killer_name}}", persona.display_name)
+        import json
+        system = _read_prompt("killer_plan.md").replace("{{killer_name}}", persona.display_name) + self._static_persona_block(persona)
         pressure = calculate_story_pressure(state)
         max_days = max(1, state.time_limit_minutes // (24 * 60))
-        user = f"第 {state.day}/{max_days} 天，時段 {state.slot.value}。story_pressure={pressure}/100，剩餘天數={max(0, max_days - state.day)}。性格：{persona.model_dump_json()}\n住宅原始配置與自身已知事項：{state.npc_background}\n前日實際計畫結果：{state.plan_history.get(str(state.day-1),[])}\n近期記憶：{state.memory_summaries[-3:]}\n上次反思的優先目標：{state.npc_next_day_focus}\n已確認的觀察：{state.known_facts[-10:]}\n目前位置：{state.killer_room}。若為開局，可選擇 initial_room（hall/kitchen/study/basement）符合晨間目標，否則 null。"
+        dynamic = {
+            "day": f"{state.day}/{max_days}",
+            "slot": state.slot.value,
+            "story_pressure": pressure,
+            "days_remaining": max(0, max_days - state.day),
+            "killer_room": state.killer_room,
+            "house_background": state.npc_background,
+            "yesterday_plan": [p.model_dump(mode="json") for p in state.plan_history.get(str(state.day - 1), [])],
+            "memory_summaries": state.memory_summaries[-3:],
+            "next_day_focus": state.npc_next_day_focus,
+            "known_facts": state.known_facts[-10:],
+            "note": "若為開局，可選擇 initial_room（hall/kitchen/study/basement）符合晨間目標，否則 null。",
+        }
+        user = json.dumps(dynamic, ensure_ascii=False, separators=(",", ":"))
         return self.gateway.generate_json(DailyPlan, system, user, lambda: self.stub.plan(state),
                                           game_id=state.game_id, call_type="killer_plan")
 
     def act(self, state: GameState, case: CaseData, persona: Persona, view: dict,
             player_action: PlayerAction | None = None) -> KillerOutput:
-        system = _read_prompt("killer_act.md").replace("{{killer_name}}", persona.display_name)
-        user = f"凶手視角資料（只包含可見資訊）：\n{view}\n\n玩家本次可見輸入：{player_action.model_dump(mode='json') if player_action else '沒有玩家新行動；依 trigger 判斷自主行程'}"
+        import json
+        # Keep static persona in system_prompt so provider prefix caching hits across turns.
+        system = _read_prompt("killer_act.md").replace("{{killer_name}}", persona.display_name) + self._static_persona_block(persona)
+        compact_view = {k: v for k, v in view.items() if k != "persona"}
+        user_payload = {
+            "view": compact_view,
+            "player_input": player_action.model_dump(mode="json") if player_action else None,
+        }
+        user = json.dumps(user_payload, ensure_ascii=False, separators=(",", ":"))
         return self.gateway.generate_json(KillerOutput, system, user,
                                           lambda: self.stub.act(state, case, persona, view, player_action),
                                           game_id=state.game_id, call_type="killer_act")
 
     def reflect(self, state: GameState, persona: Persona) -> ReflectionOutput:
-        system = _read_prompt("killer_reflect.md").replace("{{killer_name}}", persona.display_name)
+        import json
+        system = _read_prompt("killer_reflect.md").replace("{{killer_name}}", persona.display_name) + self._static_persona_block(persona)
         visible_events = [event.message for event in state.events if event.visible_to_killer][-12:]
         conversations = [e.message for e in state.events if e.visible_to_killer and e.event_type in {"player_talk","killer_speech","heard_sound"}][-8:]
-        user = f"第 {state.day} 天結束。凶手可回憶的事件：{visible_events}\n最近對話：{conversations}\n既有記憶：{state.memory_summaries[-3:]}\n性格：{persona.display_name}"
+        user = json.dumps({
+            "day": state.day,
+            "visible_events": visible_events,
+            "recent_conversations": conversations,
+            "memory_summaries": state.memory_summaries[-3:],
+        }, ensure_ascii=False, separators=(",", ":"))
         return self.gateway.generate_json(ReflectionOutput, system, user, lambda: self.stub.reflect(state),
                                           game_id=state.game_id, call_type="killer_reflect")
 

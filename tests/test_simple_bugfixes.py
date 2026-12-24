@@ -287,3 +287,98 @@ def test_adaptive_eval_runners_complete_cleanly(tmp_path):
     assert provoke_state.status == GameStatus.DEAD
     social_state = run_adaptive_social_route(engine, seed=1003)
     assert social_state.status == GameStatus.ESCAPED
+
+
+def test_compact_schema_hint_and_static_persona_prefix_cache(tmp_path):
+    import json
+    from agents.llm import _compact_schema_hint
+    from core.visibility import killer_view
+    compact = _compact_schema_hint(KillerOutput)
+    full = json.dumps(KillerOutput.model_json_schema(), ensure_ascii=False)
+    assert "stat_proposals" in compact
+    assert len(compact) < len(full) * 0.5
+
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=1)
+    captured_systems = []
+    orig = engine.killer.gateway.generate_json
+
+    def spy(schema, system_prompt, user_prompt, fallback, *, game_id, call_type):
+        if call_type == "killer_act":
+            captured_systems.append((system_prompt, user_prompt))
+        return orig(schema, system_prompt, user_prompt, fallback, game_id=game_id, call_type=call_type)
+
+    engine.killer.gateway.generate_json = spy
+    view1 = killer_view(state, engine.case, engine.persona.model_dump(mode="json"), "player_present")
+    engine.killer.act(state, engine.case, engine.persona, view1, None)
+    state.suspicion += 10
+    view2 = killer_view(state, engine.case, engine.persona.model_dump(mode="json"), "player_present")
+    engine.killer.act(state, engine.case, engine.persona, view2, None)
+    assert len(captured_systems) == 2
+    assert captured_systems[0][0] == captured_systems[1][0]  # byte-identical system prompt for prefix cache
+    assert "persona" not in json.loads(captured_systems[0][1])["view"]
+
+
+def test_structured_memory_promise_breach_and_confront_destroy(tmp_path):
+    from core.schema import ClueStatus
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=12)
+    state.player_room = state.killer_room = "hall"
+    # 1. Player makes a cooperation promise; recorded in structured_memories.
+    state = engine.submit_action(state, PlayerAction(action="talk", text="我保证不报警，也会配合你的安排。")).state
+    assert any(m.kind == "promise" and m.actor == "player" and m.status == "active" for m in state.structured_memories)
+
+    # 2. Player gets caught searching study -> promise marked broken, trust drops.
+    state.door_locked["study"] = False
+    state.player_room = state.killer_room = "study"
+    trust_before = state.trust
+    state = engine.submit_action(state, PlayerAction(action="search", target="study")).state
+    assert any(m.kind == "promise" and m.status == "broken" for m in state.structured_memories)
+    assert state.trust < trust_before
+
+    # 3. Confront with revealed destroyable clue C05 -> exposes lie & triggers proactive destroy at slot end.
+    state.clue_status["C05"] = ClueStatus.REVEALED
+    if "C05" not in state.discovered_clues:
+        state.discovered_clues.append("C05")
+    state.player_skills["reasoning"] = 20
+    state.player_room = state.killer_room = "hall"
+    res = engine.submit_action(state, PlayerAction(action="confront", target="C05", text="我在厨房看到采购记录了")).state
+    assert "C05" in res.exposed_clues_to_killer or res.clue_status["C05"] == ClueStatus.DESTROYED
+    # Finish slot -> proactive AI destroys exposed uncarried C05.
+    engine._finish_slot(res)
+    assert res.clue_status["C05"] == ClueStatus.DESTROYED
+
+
+def test_proactive_relock_under_high_vigilance(tmp_path):
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=13)
+    state.vigilance = 80
+    state.killer_room = "hall"
+    state.player_room = "cell"
+    state.door_locked["study"] = False
+    engine._finish_slot(state)
+    assert state.door_locked["study"] is True
+
+
+def test_difficulty_presets_and_ending_gallery_profile(tmp_path):
+    from core.rules import _roll_check, kill_gate_open
+    from core.schema import CognitionStage
+    engine = build_engine(runs_dir=tmp_path)
+    story = engine.new_game(seed=14, difficulty="story")
+    hard = engine.new_game(seed=14, difficulty="hardcore")
+    c_story = _roll_check(story, "observation", 12, "diff_test")
+    c_hard = _roll_check(hard, "observation", 12, "diff_test")
+    assert c_story["difficulty"] == 10
+    assert c_hard["difficulty"] == 14
+    story.cognition_stage = hard.cognition_stage = CognitionStage.EXPOSED
+    story.suspicion = hard.suspicion = 70
+    assert not kill_gate_open(story, engine.persona)
+    assert kill_gate_open(hard, engine.persona)
+
+    # Ending gallery persists across runs in runs/profile.json
+    story.escape_pending = True
+    engine.accuse(story, engine.case.suspects[0])
+    profile = engine.profiles.load()
+    assert profile["total_games"] >= 1
+    assert "escaped_wrong_accusation" in profile["unlocked_endings"]
+    assert "迷雾误判" in engine.profiles.gallery_markdown()

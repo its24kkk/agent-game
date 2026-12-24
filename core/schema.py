@@ -280,6 +280,19 @@ class ClaimRecord(StrictModel):
     truth_refs: list[str] = Field(default_factory=list)
 
 
+class MemoryEntry(StrictModel):
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    kind: Literal["promise", "lie", "secret", "confrontation", "bond_event"]
+    actor: Literal["player", "killer"]
+    topic: str
+    summary: str
+    day: int
+    slot: Slot
+    status: Literal["active", "fulfilled", "broken", "exposed"] = "active"
+    evidence_refs: list[str] = Field(default_factory=list)
+    weight: int = Field(default=2, ge=1, le=5)
+
+
 class GameEvent(StrictModel):
     event_id: str = Field(default_factory=lambda: str(uuid4()))
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -304,6 +317,7 @@ class PlayerAction(StrictModel):
         "hide",
         "talk",
         "social",
+        "confront",
         "escape",
         "wait",
         "accuse",
@@ -508,6 +522,9 @@ class GameState(StrictModel):
     escape_route: str | None = None
     escape_chance: bool = False
     conflict_warning_count: int = 0
+    difficulty: Literal["story", "normal", "hardcore"] = "normal"
+    structured_memories: list[MemoryEntry] = Field(default_factory=list)
+    exposed_clues_to_killer: list[str] = Field(default_factory=list)
     paused_reason: str | None = None
 
 
