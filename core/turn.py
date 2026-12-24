@@ -879,13 +879,16 @@ class GameEngine:
         # Preview projected suspicion so high-tension checks trigger on the turn crossing the gate.
         proj_susp = state.suspicion + sum(p.delta for p in output.stat_proposals if p.stat == "suspicion")
         exposed_or_crossing = state.cognition_stage == CognitionStage.EXPOSED or proj_susp >= 70
+        hostile_turn = output.dialogue_assessment in {"threatening", "accusatory"}
+        severe_breakdown = state.respect <= 15 and proj_susp >= 55
         high_tension = (
             state.status == GameStatus.ONGOING
             and same_room
-            and exposed_or_crossing
-            and (kill_gate_open(state, self.persona) or proj_susp >= 75)
             and not has_kill
-            and (output.dialogue_assessment in {"threatening", "accusatory"} or proj_susp >= 75)
+            and (
+                (exposed_or_crossing and (kill_gate_open(state, self.persona) or proj_susp >= 75))
+                or (hostile_turn and (proj_susp >= 60 or severe_breakdown))
+            )
         )
         spoken = (player_action.speech or player_action.text or "") if player_action and player_action.action in {"talk", "social"} else ""
         release_opportunity = (

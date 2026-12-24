@@ -1840,15 +1840,13 @@ def apply_killer_output(
     # High-tension escalation: when a GM Arbiter decision is present, follow its
     # contextual ruling (none / warn_conflict / attempt_kill). When called
     # directly without an arbiter, keep the deterministic two-stage fallback.
-    if state.suspicion < 70:
+    if state.suspicion < 50:
         state.conflict_warning_count = 0
-    elif (
-        state.status == GameStatus.ONGOING
-        and not state.escape_chance
-        and same_room
-        and state.cognition_stage == CognitionStage.EXPOSED
-        and kill_gate_open(state, persona)
-    ):
+    elif state.status == GameStatus.ONGOING and not state.escape_chance and same_room:
+        arbiter_kill_allowed = (
+            (state.cognition_stage == CognitionStage.EXPOSED and kill_gate_open(state, persona))
+            or (state.suspicion >= 65 and state.respect <= 15 and state.conflict_warning_count >= 1)
+        )
         if arbiter_decision is not None:
             if arbiter_decision.override_action == "warn_conflict":
                 state.conflict_warning_count += 1
@@ -1857,14 +1855,18 @@ def apply_killer_output(
                     f"{persona.display_name}的神色徹底冷了下來，已不再掩飾敵意。若繼續逼迫而不撤離或防備，衝突隨時會爆發。",
                     player=True, killer=True, details={"arbiter_reason": arbiter_decision.reason},
                 )
-            elif arbiter_decision.override_action == "attempt_kill":
+            elif arbiter_decision.override_action == "attempt_kill" and arbiter_kill_allowed:
                 message = _execute_attempt_kill(state, case, persona)
                 state.killer_action_log.append({
                     "day": state.day, "slot": state.slot.value, "tool": "attempt_kill",
                     "args": {"source": "gm_arbiter", "reason": arbiter_decision.reason},
                     "accepted": True, "message": message,
                 })
-        elif assessment in {"threatening", "accusatory"} or state.suspicion >= 90:
+        elif (
+            state.cognition_stage == CognitionStage.EXPOSED
+            and kill_gate_open(state, persona)
+            and (assessment in {"threatening", "accusatory"} or state.suspicion >= 90)
+        ):
             state.conflict_warning_count += 1
             if state.conflict_warning_count == 1:
                 _event(

@@ -169,4 +169,6 @@ class ArbiterAgent:
             return ArbiterDecision(approved=True, override_action="none", consistency_check="coherent", confidence="medium", reason="尚未進一步激化，繼續周旋。")
         if state.conflict_warning_count == 0:
             return ArbiterDecision(approved=True, override_action="warn_conflict", consistency_check="hesitant", confidence="high", reason="高壓臨界，先發出明確衝突警告。")
-        return ArbiterDecision(approved=True, override_action="attempt_kill", consistency_check="hesitant", confidence="high", reason="警告後仍持續逼迫，裁決爆發直接衝突。")
+        if (state.cognition_stage == CognitionStage.EXPOSED and kill_gate_open(state, persona)) or (state.suspicion >= 65 and state.respect <= 15):
+            return ArbiterDecision(approved=True, override_action="attempt_kill", consistency_check="hesitant", confidence="high", reason="警告後仍持續逼迫，裁決爆發直接衝突。")
+        return ArbiterDecision(approved=True, override_action="warn_conflict", consistency_check="hesitant", confidence="medium", reason="敵意持續升溫，再次發出最後警告。")

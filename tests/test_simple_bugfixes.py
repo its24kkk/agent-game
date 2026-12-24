@@ -510,3 +510,38 @@ def test_gm_arbiter_release_opportunity_deny_destroy_and_stat_nudge(tmp_path):
     )
     assert state2.clue_status["C05"] == ClueStatus.REVEALED
     assert any("駁回銷毀證據" in r.get("reason", "") for r in rejected)
+
+
+def test_gm_arbiter_wakes_at_api_provoke_scale(tmp_path):
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=20)
+    state.player_room = state.killer_room = "hall"
+    state.suspicion = 64
+    state.respect = 10
+    triggers = []
+    orig = engine.arbiter.adjudicate
+
+    def spy(st, case, persona, kout, trigger, paction=None):
+        triggers.append(trigger)
+        return orig(st, case, persona, kout, trigger, paction)
+
+    engine.arbiter.adjudicate = spy
+    threat = PlayerAction(action="talk", text="你就是凶手，我要報警抓你。", approach="threat")
+    # 1st hostile turn at suspicion 64 / respect 10 -> wakes arbiter & issues warning.
+    engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(thought="她已經逼到頭了。", speech="住口。", dialogue_assessment="threatening"),
+        threat,
+    )
+    assert "evaluate_high_tension" in triggers
+    assert state.conflict_warning_count == 1
+    assert state.status == GameStatus.ONGOING
+
+    # 2nd hostile turn after warning at suspicion >= 65 / respect <= 15 -> escalates to conflict.
+    engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(thought="沒辦法了，不能再留。", speech="……", dialogue_assessment="threatening"),
+        threat,
+    )
+    assert state.status == GameStatus.DEAD
+    assert state.ending_reason == "killer_attempted_kill"
