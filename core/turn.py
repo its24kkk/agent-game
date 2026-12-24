@@ -890,15 +890,29 @@ class GameEngine:
                 or (hostile_turn and (proj_susp >= 60 or severe_breakdown))
             )
         )
-        spoken = (player_action.speech or player_action.text or "") if player_action and player_action.action in {"talk", "social"} else ""
+        spoken = (player_action.speech or player_action.text or "") if player_action and player_action.action in {"talk", "social", "confront"} else ""
+        tones = _dialogue_tones(spoken)
         release_opportunity = (
             state.status == GameStatus.ONGOING
             and same_room
             and not has_exit
             and not state.world_flags.get("killer_offered_exit")
             and not exposed_or_crossing
-            and "escort" in _dialogue_tones(spoken)
+            and "escort" in tones
             and social_release_score(state) >= SOCIAL_RELEASE_HINT_SCORE
+        )
+        creative_gambit = (
+            state.status == GameStatus.ONGOING
+            and same_room
+            and player_action is not None
+            and (
+                player_action.action == "confront"
+                or (
+                    player_action.action in {"talk", "social"}
+                    and "bargain" in tones
+                    and any(w in spoken for w in ("鑰匙", "钥匙", "開門", "开门", "書房", "书房", "地下室", "照片", "證據", "证据", "條件", "条件", "交換", "交换"))
+                )
+            )
         )
         trigger_reason = None
         if has_kill:
@@ -911,6 +925,8 @@ class GameEngine:
             trigger_reason = "evaluate_release_opportunity"
         elif has_destroy:
             trigger_reason = "review_evidence_destruction"
+        elif creative_gambit:
+            trigger_reason = "evaluate_creative_gambit"
 
         decision = None
         if trigger_reason is not None:

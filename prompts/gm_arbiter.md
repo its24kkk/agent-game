@@ -13,7 +13,7 @@
    - 禁止明顯 OOC 放行：若 `cognition_stage == "exposed"` 或 `suspicion >= 60`，除非兇手 `thought` 明確表示是「故意放長線／交換關鍵籌碼」，否則應判 `approved=false, override_action="deny_exit"`；
    - 禁止無限拖延衝突：若已警告過（`conflict_warning_count >= 1`）且玩家持續威脅／逼迫，且兇手 `thought` 顯示退路已斷或敵意已滿，應果斷裁決 `override_action="attempt_kill"`（物理防身道具反抗仍由硬規則處理）。
 
-## 五類觸發情境（依 trigger_reason 裁決）
+## 六類觸發情境（依 trigger_reason 裁決，貫徹跑團「合理即成立」原則）
 1. **review_exit_offer**（審核兇手提議放行 `killer_offered_exit`）：
    - 符合動機與記憶連續性 → `approved=true, override_action="none"`；
    - 存在違約未解、高度懷疑或 `thought` 自相矛盾 → `approved=false, override_action="deny_exit"`。
@@ -23,13 +23,20 @@
 3. **review_kill_attempt**（審核兇手提議直接衝突 `attempt_kill`）：
    - 已識破且鋪墊充分（已警告或極端高危 `suspicion >= 85`）→ `approved=true, override_action="none"`；
    - 過於突兀、尚未警告且 `suspicion < 85` → `approved=false, override_action="warn_conflict"`。
-4. **evaluate_high_tension**（已識破且同房高危對峙，但兇手未主動提議動手）：
+4. **evaluate_high_tension**（已識破或高敵意同房對峙，但兇手未主動提議動手）：
    - 仍在冷靜周旋或談判 → `approved=true, override_action="none"`；
    - 掩護動搖且尚未正式警告（`conflict_warning_count == 0`）→ `approved=true, override_action="warn_conflict"`；
    - 已警告過（`conflict_warning_count >= 1`）仍遭持續逼迫，或 `thought` 顯示決意滅口／清除風險 → `approved=true, override_action="attempt_kill"`。
 5. **review_evidence_destruction**（審核兇手提議銷毀證據 `destroy_evidence`）：
    - 當前處於高壓、清理期（第 3 天後或 `story_pressure >= 50`）或已知玩家觸及相關線索 → `approved=true, override_action="none"`；
    - 開局毫無風險跡象且 `thought` 缺乏合理動機 → `approved=false, override_action="deny_destroy"`。
+6. **evaluate_creative_gambit**（非預設的創意交易、籌碼談判或心理博弈，例如以承諾／證據交換開門、交鑰匙、或破格放行）：
+   - 以「前後邏輯自洽即允許」審核：若玩家提出的條件或施壓籌碼確實打中兇手人設利益，且兇手 `thought` 顯示願意讓步或交易：
+     - 可裁決 `override_action="unlock_door"`（`target_id` 填 `killer_unlockable_doors` 中合法門 ID，例如 `"study"`）；
+     - 或 `override_action="grant_item"`（`target_id` 填 `killer_tradable_items` 中兇手實際持有的物品 ID）；
+     - 或 `override_action="grant_exit"`（達成破格交易放行）。
+   - 若籌碼不足或兇手內心明確拒絕讓步 → `approved=true, override_action="none"`。
+   - 物理邊界仍由硬規則驗證，不得憑空創造兇手未持有的門鎖或物品。
 
 ## 附帶微調權限
 若兇手的 `thought` 明顯表現出強烈恐懼、憤怒、戒備或鬆動，但其 `stat_proposals` 完全漏提，可在 `suggested_stat_adjustments` 補充 0–2 項小幅修正（單項 `delta` 限 `-3..+3`）；若無需補充則留空列表 `[]`。

@@ -22,6 +22,7 @@ ArbiterTrigger = Literal[
     "review_kill_attempt",
     "evaluate_high_tension",
     "review_evidence_destruction",
+    "evaluate_creative_gambit",
 ]
 
 
@@ -48,6 +49,19 @@ class ArbiterAgent:
     ) -> ArbiterDecision:
         prompt_path = Path(__file__).resolve().parents[1] / "prompts" / "gm_arbiter.md"
         system_prompt = prompt_path.read_text(encoding="utf-8")
+        unlockable_doors = [
+            door for door, locked in state.door_locked.items()
+            if locked and any(
+                item.id in persona.killer_keys and door in item.opens
+                for item in case.items
+            )
+        ]
+        tradable_items = [
+            item.id for item in case.items
+            if (item.id in state.npc_inventory or item.id in persona.killer_keys)
+            and item.id not in state.inventory
+            and item.portable
+        ]
         payload = {
             "trigger_reason": trigger_reason,
             "persona": {
@@ -79,6 +93,8 @@ class ArbiterAgent:
                 "cognition_stage": state.cognition_stage.value,
                 "story_pressure": calculate_story_pressure(state),
                 "conflict_warning_count": state.conflict_warning_count,
+                "killer_unlockable_doors": unlockable_doors,
+                "killer_tradable_items": tradable_items,
                 "has_broken_promise": any(
                     m.kind == "promise" and m.actor == "player" and m.status == "broken"
                     for m in state.structured_memories
@@ -162,6 +178,9 @@ class ArbiterAgent:
 
         if trigger_reason == "review_evidence_destruction":
             return ArbiterDecision(approved=True, override_action="none", consistency_check="coherent", confidence="medium", reason="依當日風險與計畫允許處置可銷毀證物。")
+
+        if trigger_reason == "evaluate_creative_gambit":
+            return ArbiterDecision(approved=True, override_action="none", consistency_check="coherent", confidence="medium", reason="離線模式保留原有互動結果，不額外介入。")
 
         # evaluate_high_tension
         hostile = killer_output.dialogue_assessment in {"threatening", "accusatory"} or state.suspicion >= 90

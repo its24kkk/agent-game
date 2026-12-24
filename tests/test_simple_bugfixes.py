@@ -545,3 +545,53 @@ def test_gm_arbiter_wakes_at_api_provoke_scale(tmp_path):
     )
     assert state.status == GameStatus.DEAD
     assert state.ending_reason == "killer_attempted_kill"
+
+
+def test_gm_arbiter_creative_gambit_unlock_and_grant_item_respects_physics(tmp_path):
+    from core.schema import ArbiterDecision
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=21)
+    state.player_room = state.killer_room = "hall"
+    assert state.door_locked["study"] is True
+
+    # 1. Valid creative bargain: arbiter authorizes unlocking study (killer owns K_STUDY).
+    triggers = []
+
+    def spy_unlock(st, case, persona, kout, trigger, paction=None):
+        triggers.append(trigger)
+        return ArbiterDecision(
+            approved=True, override_action="unlock_door", target_id="study",
+            consistency_check="coherent", confidence="high", reason="用開書房換取停手符合自保邏輯。",
+        )
+
+    engine.arbiter.adjudicate = spy_unlock
+    engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(thought="既然她願意交換條件，開書房給她看反而能穩住她。", speech="行，我開給你看。", dialogue_assessment="cooperative"),
+        PlayerAction(action="talk", text="我們交換條件，你打開書房門，我就不追究過去的事。", approach="bargain"),
+    )
+    assert "evaluate_creative_gambit" in triggers
+    assert state.door_locked["study"] is False
+
+    # 2. Physics guardrail: arbiter cannot hallucinate unlocking a non-existent door or giving unowned item.
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=True, override_action="grant_item", target_id="I_MAGIC_LASER", reason="幻覺測試",
+    )
+    rejected = engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(thought="測試", speech="拿去。"),
+        PlayerAction(action="talk", text="我們交換條件，把鑰匙給我。", approach="bargain"),
+    )
+    assert "I_MAGIC_LASER" not in state.inventory
+    assert any("物理邊界校驗未通過" in r.get("reason", "") for r in rejected)
+
+    # 3. Valid grant_item: killer hands over K_BASEMENT (in persona.killer_keys).
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=True, override_action="grant_item", target_id="K_BASEMENT", reason="交易成立，移交鑰匙。",
+    )
+    engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(thought="把地下室鑰匙給她換她閉嘴。", speech="拿去吧。"),
+        PlayerAction(action="talk", text="我們交換條件，把地下室鑰匙給我。", approach="bargain"),
+    )
+    assert "K_BASEMENT" in state.inventory

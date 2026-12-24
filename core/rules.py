@@ -1799,6 +1799,48 @@ def apply_killer_output(
             player=True, killer=True, details={"flag": "killer_offered_exit", "value": True, "source": "gm_arbiter"},
         )
     elif (
+        arbiter_decision is not None
+        and arbiter_decision.override_action == "unlock_door"
+        and same_room
+        and arbiter_decision.target_id
+    ):
+        door = arbiter_decision.target_id
+        owns_key = any(
+            item.id in persona.killer_keys and door in item.opens
+            for item in all_items(state, case)
+        )
+        if door in state.door_locked and state.door_locked[door] and owns_key:
+            state.door_locked[door] = False
+            _event(
+                state, "killer", "killer_unlock",
+                f"{persona.display_name}在權衡你的條件後，打開了通往{ROOM_DISPLAY_NAMES.get(door, door)}的門。",
+                player=True, killer=True, details={"door": door, "source": "gm_arbiter", "reason": arbiter_decision.reason},
+            )
+        else:
+            rejected.append({"source": "gm_arbiter", "action": "unlock_door", "target": door, "reason": "物理邊界校驗未通過：門不存在、已開或兇手無對應鑰匙。"})
+    elif (
+        arbiter_decision is not None
+        and arbiter_decision.override_action == "grant_item"
+        and same_room
+        and arbiter_decision.target_id
+    ):
+        item_id = arbiter_decision.target_id
+        item = next((i for i in all_items(state, case) if i.id == item_id), None)
+        can_transfer = item is not None and item.portable and (item_id in state.npc_inventory or item_id in persona.killer_keys)
+        if can_transfer and item is not None and item_id not in state.inventory:
+            if item_id in state.npc_inventory:
+                state.npc_inventory.remove(item_id)
+            state.item_locations.pop(item_id, None)
+            state.inventory.append(item_id)
+            state.carried_storage[item_id] = "hand"
+            _event(
+                state, "killer", "killer_give_item",
+                f"{persona.display_name}在這次交涉後，將{item.name}交到了你手上。",
+                player=True, killer=True, details={"item_id": item_id, "source": "gm_arbiter", "reason": arbiter_decision.reason},
+            )
+        else:
+            rejected.append({"source": "gm_arbiter", "action": "grant_item", "target": item_id, "reason": "物理邊界校驗未通過：兇手未持有該可移交物品或玩家已持有。"})
+    elif (
         arbiter_decision is None
         and social_action and "escort" in dialogue_tones and same_room
         and not state.world_flags.get("killer_offered_exit")

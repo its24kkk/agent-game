@@ -238,7 +238,10 @@ class ArbiterDecision(StrictModel):
         "grant_exit",
         "deny_exit",
         "deny_destroy",
+        "unlock_door",
+        "grant_item",
     ] = "none"
+    target_id: str = Field(default="", max_length=100)
     consistency_check: Literal["coherent", "hesitant", "contradictory"] = "coherent"
     confidence: Literal["low", "medium", "high"] = "medium"
     suggested_stat_adjustments: list[StatProposal] = Field(default_factory=list)
