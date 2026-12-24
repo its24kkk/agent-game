@@ -239,6 +239,7 @@ class KillerOutput(StrictModel):
     intervention: Literal["allow","ask","block"] = "allow"
     contact_response: Literal["accept","avoid","refuse","neutral"] = "neutral"
     attention: Literal["player","surroundings","task","elsewhere"] | None = None
+    dialogue_assessment: Literal["cooperative","neutral","evasive","accusatory","threatening"] | None = None
     actions: list[KillerToolCall] = Field(default_factory=list)
     stat_proposals: list[StatProposal] = Field(default_factory=list)
     world_proposals: list[WorldProposal] = Field(default_factory=list)

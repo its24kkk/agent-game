@@ -27,31 +27,36 @@ def test_wrong_accusation_reachable_with_real_case(tmp_path):
     assert result.state.ending_reason == "escaped_wrong_accusation"
 
 
-def test_affection_nudge_injected_when_model_omits_it(tmp_path):
+def test_keywords_never_override_llm_judgment(tmp_path):
+    # AI Dungeon / LLM-led contract: even if player text contains a keyword
+    # or typo (e.g. "殺" or "報警"), the engine never forces suspicion or
+    # relationship stats when the model judges the context cooperative/neutral.
     engine = build_engine(runs_dir=tmp_path)
     state = engine.new_game(seed=2)
     state.player_room = state.killer_room = "hall"
-    # Simulate an API reply that proposes nothing at all.
-    apply_killer_output(state, engine.case, engine.persona, KillerOutput(speech="嗯。"),
-                        PlayerAction(action="talk", text="我理解你，你也很難，辛苦了。"))
-    assert state.affection > 30
+    suspicion_before = state.suspicion
+    apply_killer_output(
+        state, engine.case, engine.persona,
+        KillerOutput(speech="我知道你只是口誤。", dialogue_assessment="cooperative", stat_proposals=[
+            StatProposal(stat="trust", delta=2, reason="對方誠懇溝通")]),
+        PlayerAction(action="talk", text="你願意親自殺個安排帶我出去嗎？"),
+    )
+    assert state.suspicion == suspicion_before
     assert state.trust > 20
 
 
-def test_threat_raises_suspicion_at_api_scale(tmp_path):
+def test_llm_threatening_assessment_drives_suspicion_consistency(tmp_path):
     engine = build_engine(runs_dir=tmp_path)
     state = engine.new_game(seed=3)
     state.player_room = state.killer_room = "hall"
     for _ in range(5):
         apply_killer_output(
             state, engine.case, engine.persona,
-            KillerOutput(speech="……", stat_proposals=[
+            KillerOutput(speech="……", dialogue_assessment="threatening", stat_proposals=[
                 StatProposal(stat="respect", delta=-2, reason="被威脅")]),
             PlayerAction(action="talk", text="我會報警抓你，你別逼我。"))
-    # Repeated threats must escalate suspicion (graduated minimum),
-    # not only drop respect. Direct calls bypass conversation history,
-    # so no repeat-hostility bonus applies here: 5 rounds x +6.
-    assert state.suspicion >= 30
+    # Driven by the model's own dialogue_assessment="threatening", not keywords.
+    assert state.suspicion >= 20
 
 
 def test_verbatim_repeat_gains_decay(tmp_path):
@@ -144,10 +149,10 @@ def test_threat_cannot_lower_suspicion(tmp_path):
     state.suspicion = 30
     apply_killer_output(
         state, engine.case, engine.persona,
-        KillerOutput(speech="冷静。", stat_proposals=[
+        KillerOutput(speech="冷靜。", dialogue_assessment="threatening", stat_proposals=[
             StatProposal(stat="suspicion", delta=-4, reason="安撫")]),
-        PlayerAction(action="talk", text="你就是凶手，我要报警抓你。"))
-    assert state.suspicion >= 38
+        PlayerAction(action="talk", text="你就是凶手，我要報警抓你。"))
+    assert state.suspicion >= 34
 
 
 def test_search_reveals_at_most_two_clues_with_hint(tmp_path):
@@ -194,12 +199,12 @@ def test_death_escalation_warns_then_executes_and_respects_defense(tmp_path):
     state.cognition_stage = CognitionStage.EXPOSED
     state.suspicion = 78
     threat = PlayerAction(action="talk", text="你就是凶手，我要报警抓你。", approach="threat")
-    apply_killer_output(state, engine.case, engine.persona, KillerOutput(speech="住口。"), threat)
+    apply_killer_output(state, engine.case, engine.persona, KillerOutput(speech="住口。", dialogue_assessment="threatening"), threat)
     assert state.status == GameStatus.ONGOING
     assert state.conflict_warning_count == 1
     assert any(e.event_type == "conflict_warning" for e in state.events)
 
-    apply_killer_output(state, engine.case, engine.persona, KillerOutput(speech="别逼我。"), threat)
+    apply_killer_output(state, engine.case, engine.persona, KillerOutput(speech="别逼我。", dialogue_assessment="threatening"), threat)
     assert state.status == GameStatus.DEAD
     assert state.ending_reason == "killer_attempted_kill"
 
@@ -209,8 +214,8 @@ def test_death_escalation_warns_then_executes_and_respects_defense(tmp_path):
     state2.cognition_stage = CognitionStage.EXPOSED
     state2.suspicion = 80
     state2.inventory.append("I_PIN")
-    apply_killer_output(state2, engine.case, engine.persona, KillerOutput(speech="住口。"), threat)
-    apply_killer_output(state2, engine.case, engine.persona, KillerOutput(speech="别逼我。"), threat)
+    apply_killer_output(state2, engine.case, engine.persona, KillerOutput(speech="住口。", dialogue_assessment="threatening"), threat)
+    apply_killer_output(state2, engine.case, engine.persona, KillerOutput(speech="别逼我。", dialogue_assessment="threatening"), threat)
     assert state2.status == GameStatus.ONGOING
     assert state2.escape_chance is True
     assert "I_PIN" not in state2.inventory
@@ -408,7 +413,7 @@ def test_exposed_revokes_stale_killer_offered_exit_flag(tmp_path):
     state.suspicion = 68
     apply_killer_output(
         state, engine.case, engine.persona,
-        KillerOutput(speech="夠了。"),
+        KillerOutput(speech="夠了。", dialogue_assessment="threatening"),
         PlayerAction(action="talk", text="你就是凶手，我要報警抓你。", approach="threat"),
     )
     assert state.cognition_stage.value == "exposed"

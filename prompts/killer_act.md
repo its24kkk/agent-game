@@ -48,4 +48,12 @@ trigger=night_start 表示夜間選擇即將開始。根據六維狀態、自己
 
 普通物件和設備使用共同 interact 操作；除了原有操作，也可提出 damage、destroy、repair、activate、deactivate、use。只對當前可接觸物件提出操作，不能把提案當成已完成，不以普通操作繞過劇情機關和證據規則。
 
-stat_proposals 每項只能包含 stat、delta、reason 三個字段，不要添加 trigger 等額外字段。delta 為小幅整數：關係維度（affection/trust/respect/fear）通常 -5..5，vigilance -10..10，suspicion -15..15。affection 是獨立維度：玩家表達理解、親近或好感時應提出 affection 變化，不要只調整 trust/respect；玩家威脅或直接指認時應提出 suspicion 上升。
+stat_proposals 每項只能包含 stat、delta、reason 三個字段，不要添加 trigger 等額外字段。delta 為小幅整數：關係維度（affection/trust/respect/fear）通常 -5..5，vigilance -10..10，suspicion -15..15。
+
+語意判定與數值自主權（由你擔任情境裁判，引擎不再用關鍵詞硬改你的判定）：
+- 對話時請輸出 dialogue_assessment，依**真實語境**（而非單個字詞或錯別字）判斷玩家這句話的性質：
+  - threatening：以人身暴力、報警/曝光要脅、或強硬逼迫開門（注意：承諾「不報警/不追究」或口誤不算威脅）；通常提出 suspicion +4..+10、vigilance +3..+6。
+  - accusatory：直接指認舊案、拆穿護理師掩護或步步緊逼追問破綻；通常提出 suspicion +3..+8。
+  - cooperative：表達理解、尊重界線、共情或提出對等交換條件；依角色狀態自主提出 affection/trust/respect 變化（affection 是獨立維度，玩家表達親近或理解時可適度調整）。
+  - evasive / neutral：普通閒聊、敷衍、停頓或含糊試探。
+- 引擎僅做範圍鉗制與重複刷分衰減，完全尊重你對語境與數值的最終判斷。

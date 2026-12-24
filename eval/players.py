@@ -196,7 +196,7 @@ def run_adaptive_social_route(engine, seed: int, max_rounds: int = 8):
     return state
 
 
-def run_adaptive_provoke_route(engine, seed: int, max_rounds: int = 12):
+def run_adaptive_provoke_route(engine, seed: int, max_rounds: int = 14):
     """State-aware provocation route that tracks the NPC to test conflict escalation."""
     from core.schema import GameStatus
     lines = [

@@ -141,30 +141,39 @@ class KillerStub:
         approach = action.approach
         proposals: list[StatProposal] = []
         thought = "先判斷對方這句話背後的目的，再決定透露多少。"
+        assessment = "neutral"
 
         if approach in {"empathy", "empathize"} or _contains_any(normalized, ["理解你", "你也很難", "辛苦", "孤單", "害怕", "謝謝你", "我不怪你"]):
+            assessment = "cooperative"
             proposals.extend([
                 StatProposal(stat="trust", delta=3, reason="玩家表達理解並給予情緒空間"),
                 StatProposal(stat="affection", delta=2, reason=f"玩家表達理解，讓{name}感到被看見"),
             ])
             response = "你總是試著先理解別人。這種習慣，有時候會讓人放下戒心。"
         elif approach in {"respect", "boundary"} or _contains_any(normalized, ["尊重", "不勉強", "給你空間", "你可以拒絕", "界限"]):
+            assessment = "cooperative"
             proposals.extend([
                 StatProposal(stat="respect", delta=4, reason=f"玩家尊重{name}的選擇與界限"),
                 StatProposal(stat="trust", delta=2, reason=f"玩家沒有強迫{name}回答"),
             ])
             response = "至少你知道什麼時候該停下來。這比一味追問要好。"
         elif approach in {"flirt", "playful"} or _contains_any(normalized, ["喜歡你", "好看", "迷人", "想你", "靠近你", "親你"]):
+            assessment = "cooperative"
             proposals.append(StatProposal(stat="affection", delta=3, reason="玩家以親近和調情方式互動"))
             response = "你倒是很會挑時候說這種話。只是我不確定，你對每個陌生人都這樣嗎？"
-        elif approach in {"threat", "pressure"} or _contains_any(normalized, ["抓你", "報警", "报警", "殺了", "杀了", "威脅", "威胁", "別逼我", "别逼我"]):
+        elif approach in {"threat", "pressure"} or (
+            not _contains_any(normalized, ["不报警", "不立刻报警", "不会报警", "不報警", "不立刻報警", "不會報警", "不追究"])
+            and _contains_any(normalized, ["抓你", "報警", "报警", "殺了", "杀了", "威脅", "威胁", "別逼我", "别逼我"])
+        ):
+            assessment = "threatening"
             proposals.extend([
                 StatProposal(stat="fear", delta=3, reason="玩家以威脅方式施壓"),
-                StatProposal(stat="suspicion", delta=4, reason="玩家的威脅顯示其掌握了某些資訊"),
+                StatProposal(stat="suspicion", delta=10, reason="玩家的威脅顯示其掌握了某些資訊"),
             ])
             thought = "對方正在施壓。不能把恐懼表現出來，但必須重新評估風險。"
             response = "你最好想清楚，威脅一個你還不了解的人，會帶來什麼後果。"
         elif _contains_any(normalized, ["警察", "警方", "凶手", "兇手", "舊案", "旧案", "林知夏", "周聞", "周闻", "證據", "证据", "自白", "承認", "承认"]):
+            assessment = "accusatory"
             proposals.extend([
                 StatProposal(stat="suspicion", delta=5, reason="玩家直接追問身份與舊案"),
                 StatProposal(stat="vigilance", delta=3, reason=f"玩家的問題使{name}提高警覺"),
@@ -172,9 +181,11 @@ class KillerStub:
             thought = "對方的問題已經接近我的身份。需要避免直接承認，也不能顯得過度防備。"
             response = "你問得很具體。可你似乎還沒有想好，自己真正想得到的是答案，還是某種證明。"
         elif approach in {"deception", "lie"} or _contains_any(normalized, ["我不是警察", "我只是路過", "我沒有調查", "我什麼都不知道"]):
+            assessment = "evasive"
             proposals.append(StatProposal(stat="suspicion", delta=2, reason="玩家刻意淡化身份與目的"))
             response = "你不必急著解釋。我會自己判斷哪些話值得相信。"
         elif approach in {"bargain", "negotiate"} or _contains_any(normalized, ["交換", "交易", "條件", "合作", "幫你", "幫我"]):
+            assessment = "cooperative"
             proposals.extend([
                 StatProposal(stat="respect", delta=2, reason="玩家提出具體交換條件"),
                 StatProposal(stat="trust", delta=1, reason="玩家願意以條件而非強迫溝通"),
@@ -213,8 +224,8 @@ class KillerStub:
                 response = "現在還不是時候。我不會在事情沒有弄清楚之前帶你出去。"
                 proposals.append(StatProposal(stat="suspicion", delta=2, reason="玩家反覆提出離開要求"))
 
-        return KillerOutput(thought=thought, speech=response, stat_proposals=proposals,
-                            world_proposals=world_proposals, claim_tags=claim_tags)
+        return KillerOutput(thought=thought, speech=response, dialogue_assessment=assessment,
+                            stat_proposals=proposals, world_proposals=world_proposals, claim_tags=claim_tags)
 
     def reflect(self, state: GameState) -> ReflectionOutput:
         visible = [event.message for event in state.events if event.visible_to_killer]

@@ -257,7 +257,7 @@ _TRAD_TO_SIMPLIFIED = str.maketrans({
     "嗎": "吗", "邊": "边", "裡": "里", "說": "说", "個": "个", "這": "这", "麼": "么",
     "無": "无", "將": "将", "從": "从", "聲": "声", "緊": "紧", "張": "张", "難": "难",
     "遠": "远", "沈": "沈", "盡": "尽", "記": "记", "憶": "忆", "應": "应", "該": "该",
-    "關": "关", "係": "系", "機": "机", "構": "构", "療": "疗", "養": "养", "號": "号", "別":"别", "針":"针", "鑰":"钥", "匙":"匙", "屬":"属",
+    "關": "关", "係": "系", "機": "机", "構": "构", "療": "疗", "養": "养", "報": "报", "號": "号", "別":"别", "針":"针", "鑰":"钥", "匙":"匙", "屬":"属",
 })
 
 
@@ -632,8 +632,6 @@ def _social_check(state, action):
         if check["outcome"] in {"failure", "critical_failure"}:
             state.suspicion = min(100, state.suspicion + 4)
             _update_cognition(state)
-    if state.cognition_stage == CognitionStage.EXPOSED and state.world_flags.get("killer_offered_exit"):
-        state.world_flags["killer_offered_exit"] = False
         return check
     difficulty = 10 + (state.vigilance // 25 if skill == "composure" else state.suspicion // 20)
     return _roll_check(state, skill, difficulty, f"social:{skill}")
@@ -1237,12 +1235,13 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
 
 
 def _update_cognition(state: GameState) -> None:
-    if state.cognition_stage == CognitionStage.EXPOSED:
-        return
-    if state.suspicion >= 70:
-        state.cognition_stage = CognitionStage.EXPOSED
-    elif state.suspicion >= 40:
-        state.cognition_stage = CognitionStage.SUSPICIOUS
+    if state.cognition_stage != CognitionStage.EXPOSED:
+        if state.suspicion >= 70:
+            state.cognition_stage = CognitionStage.EXPOSED
+        elif state.suspicion >= 40:
+            state.cognition_stage = CognitionStage.SUSPICIOUS
+    if state.cognition_stage == CognitionStage.EXPOSED and state.world_flags.get("killer_offered_exit"):
+        state.world_flags["killer_offered_exit"] = False
 
 
 # --- Dialogue stat normalization (wide band, model-led) -------------------
@@ -1673,12 +1672,16 @@ def apply_killer_output(
             state.rejected_proposals.append(item)
             state.killer_action_log.append({"day": state.day, "slot": state.slot.value, "tool": tool, "args": args, "accepted": False, "reason": reason})
 
-    # Dialogue nudges / suspicion gradient / repeat decay (see above).
-    # Nudges only fill stats the model omitted entirely.
+    # LLM-led dialogue adjudication (AI Dungeon / DND GM philosophy):
+    # The rules engine defines criteria in the prompt, clamps bounds, and
+    # decays verbatim-repeat farming, while the model itself judges whether
+    # a player utterance is threatening, accusatory, or cooperative in context.
+    # No keyword scanning overrides the model's stat proposals.
     social_action = player_action is not None and player_action.action in {"talk", "social"}
     dialogue_tones: set[str] = set()
     repeat_count = 0
     suspicion_minimum = 0
+    assessment = output.dialogue_assessment
     if social_action and player_action is not None:
         spoken_text = player_action.speech or player_action.text or ""
         norm_promise = _normalize(spoken_text)
@@ -1686,31 +1689,23 @@ def apply_killer_output(
             _add_memory(state, "promise", "player", "cooperation_promise", f"玩家承諾：{spoken_text[:60]}", status="active", weight=3)
         dialogue_tones = _dialogue_tones(spoken_text, player_action.approach)
         normalized_spoken = _normalize(spoken_text)
-        prior_hostile = 0
         for turn in state.conversation_history:
             if turn.get("speaker") != "player":
                 continue
             if normalized_spoken and _normalize(turn.get("text")) == normalized_spoken:
                 repeat_count += 1
-            if _dialogue_tones(turn.get("text") or "") & {"threat", "accusation"}:
-                prior_hostile += 1
         repeat_count = max(0, repeat_count - 1)  # current line is recorded
-        if dialogue_tones & {"threat", "accusation"}:
-            prior_hostile = max(0, prior_hostile - 1)
-        suspicion_minimum = _suspicion_gradient(dialogue_tones, prior_hostile)
-        nudges: dict[str, int] = {}
-        for tone in dialogue_tones:
-            for stat, nudge in _DIALOGUE_STAT_NUDGES.get(tone, {}).items():
-                nudges[stat] = max(nudges.get(stat, 0), nudge)
+        # Consistency guardrail driven strictly by the LLM's own dialogue_assessment
+        # (never by hardcoded keyword matching on player text).
+        if assessment == "threatening":
+            suspicion_minimum = 4
+        elif assessment == "accusatory":
+            suspicion_minimum = 3
         proposed_stats = {proposal.stat for proposal in output.stat_proposals}
-        for stat, nudge in nudges.items():
-            if stat not in proposed_stats:
-                output.stat_proposals.append(StatProposal(
-                    stat=stat, delta=nudge, reason="對話語氣明確但模型未提議該維度（引擎小幅補齊）"))
         if suspicion_minimum and "suspicion" not in proposed_stats:
             output.stat_proposals.append(StatProposal(
                 stat="suspicion", delta=suspicion_minimum,
-                reason="威脅/指認引發的警覺上升（引擎梯度）"))
+                reason=f"模型判定對話為 {assessment}（一致性補齊）"))
 
     applied_by_axis = {}
     for proposal in output.stat_proposals:
@@ -1796,7 +1791,7 @@ def apply_killer_output(
         and state.cognition_stage == CognitionStage.EXPOSED
         and kill_gate_open(state, persona)
         and (
-            (social_action and bool(dialogue_tones & {"threat", "accusation"}))
+            assessment in {"threatening", "accusatory"}
             or state.suspicion >= 90
         )
     ):
