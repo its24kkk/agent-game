@@ -229,6 +229,12 @@ class WorldProposal(StrictModel):
     reason: str = ""
 
 
+class ArbiterDecision(StrictModel):
+    approved: bool = True
+    override_action: Literal["none", "warn_conflict", "attempt_kill", "grant_exit", "deny_exit"] = "none"
+    reason: str = Field(default="", max_length=300)
+
+
 class KillerOutput(StrictModel):
     thought: str = ""
     speech: str | None = None

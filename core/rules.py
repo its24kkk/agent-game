@@ -9,6 +9,7 @@ from .exploration import lookup_target, known_map, route_to, accessible_item
 from .acoustics import hearing
 from .world import fixture_for, disturb, observe_fixture, current, execute_fixture, fallback_decision, registry
 from .schema import (
+    ArbiterDecision,
     CaseData,
     ClaimRecord,
     ClueStatus,
@@ -1391,6 +1392,7 @@ def apply_killer_output(
     persona: Persona,
     output: KillerOutput,
     player_action: PlayerAction | None = None,
+    arbiter_decision: ArbiterDecision | None = None,
 ) -> list[dict[str, Any]]:
     rejected: list[dict[str, Any]] = []
     same_room = state.killer_room == state.player_room
@@ -1651,6 +1653,14 @@ def apply_killer_output(
                 reason = "認知階段尚未達到識破。"
             elif not kill_gate_open(state, persona):
                 reason = "懷疑與劇情壓力尚未達到直接衝突的門檻。"
+            elif arbiter_decision is not None and (not arbiter_decision.approved or arbiter_decision.override_action == "warn_conflict"):
+                reason = f"規則裁判 AI 駁回直接動手：{arbiter_decision.reason or '時機尚未成熟，先降級為警告。'}"
+                state.conflict_warning_count += 1
+                _event(
+                    state, "killer", "conflict_warning",
+                    f"{persona.display_name}的神色驟然轉冷，似乎在壓抑動手的衝動。（裁判：{arbiter_decision.reason or '衝突臨界警告'}）",
+                    player=True, killer=True,
+                )
             else:
                 message = _execute_attempt_kill(state, case, persona)
                 accepted = True
@@ -1755,6 +1765,16 @@ def apply_killer_output(
         if proposal.flag == "killer_offered_exit" and not same_room:
             rejected.append({"flag": proposal.flag, "reason": f"{persona.display_name}不在場，不能當面提出帶你離開。"})
             continue
+        if (
+            proposal.flag == "killer_offered_exit"
+            and proposal.value
+            and arbiter_decision is not None
+            and (not arbiter_decision.approved or arbiter_decision.override_action == "deny_exit")
+        ):
+            reason = f"規則裁判 AI 駁回放行提議：{arbiter_decision.reason or '與當前心理狀態或局勢不符。'}"
+            rejected.append({"flag": proposal.flag, "reason": reason})
+            state.rejected_proposals.append({"flag": proposal.flag, "reason": reason})
+            continue
         state.world_flags[proposal.flag] = proposal.value
         if proposal.flag == "killer_made_promise" and proposal.value:
             _add_memory(state, "promise", "killer", "killer_promise", proposal.reason or f"{persona.display_name}作出了一項承諾。", weight=3)
@@ -1777,11 +1797,9 @@ def apply_killer_output(
     if state.cognition_stage == CognitionStage.EXPOSED and state.world_flags.get("killer_offered_exit"):
         state.world_flags["killer_offered_exit"] = False
 
-    # Two-stage high-tension escalation fallback: models stay free to choose
-    # how to react when conflict_gate_open first activates, but if the player
-    # keeps provoking while exposed past the gate without backing down, warn
-    # once and then enforce direct conflict so the death ending stays reachable
-    # in API play while still respecting defense-item counterplay.
+    # High-tension escalation: when a GM Arbiter decision is present, follow its
+    # contextual ruling (none / warn_conflict / attempt_kill). When called
+    # directly without an arbiter, keep the deterministic two-stage fallback.
     if state.suspicion < 70:
         state.conflict_warning_count = 0
     elif (
@@ -1790,31 +1808,37 @@ def apply_killer_output(
         and same_room
         and state.cognition_stage == CognitionStage.EXPOSED
         and kill_gate_open(state, persona)
-        and (
-            assessment in {"threatening", "accusatory"}
-            or state.suspicion >= 90
-        )
     ):
-        state.conflict_warning_count += 1
-        if state.conflict_warning_count == 1:
-            _event(
-                state,
-                "killer",
-                "conflict_warning",
-                f"{persona.display_name}的神色徹底冷了下來，已不再掩飾敵意。若繼續逼迫而不撤離或防備，衝突隨時會爆發。",
-                player=True,
-                killer=True,
-            )
-        elif state.conflict_warning_count >= 2:
-            message = _execute_attempt_kill(state, case, persona)
-            state.killer_action_log.append({
-                "day": state.day,
-                "slot": state.slot.value,
-                "tool": "attempt_kill",
-                "args": {"source": "escalation_fallback"},
-                "accepted": True,
-                "message": message,
-            })
+        if arbiter_decision is not None:
+            if arbiter_decision.override_action == "warn_conflict":
+                state.conflict_warning_count += 1
+                _event(
+                    state, "killer", "conflict_warning",
+                    f"{persona.display_name}的神色徹底冷了下來，已不再掩飾敵意。若繼續逼迫而不撤離或防備，衝突隨時會爆發。",
+                    player=True, killer=True, details={"arbiter_reason": arbiter_decision.reason},
+                )
+            elif arbiter_decision.override_action == "attempt_kill":
+                message = _execute_attempt_kill(state, case, persona)
+                state.killer_action_log.append({
+                    "day": state.day, "slot": state.slot.value, "tool": "attempt_kill",
+                    "args": {"source": "gm_arbiter", "reason": arbiter_decision.reason},
+                    "accepted": True, "message": message,
+                })
+        elif assessment in {"threatening", "accusatory"} or state.suspicion >= 90:
+            state.conflict_warning_count += 1
+            if state.conflict_warning_count == 1:
+                _event(
+                    state, "killer", "conflict_warning",
+                    f"{persona.display_name}的神色徹底冷了下來，已不再掩飾敵意。若繼續逼迫而不撤離或防備，衝突隨時會爆發。",
+                    player=True, killer=True,
+                )
+            elif state.conflict_warning_count >= 2:
+                message = _execute_attempt_kill(state, case, persona)
+                state.killer_action_log.append({
+                    "day": state.day, "slot": state.slot.value, "tool": "attempt_kill",
+                    "args": {"source": "escalation_fallback"},
+                    "accepted": True, "message": message,
+                })
 
     return rejected
 

@@ -418,3 +418,54 @@ def test_exposed_revokes_stale_killer_offered_exit_flag(tmp_path):
     )
     assert state.cognition_stage.value == "exposed"
     assert state.world_flags.get("killer_offered_exit") is False
+
+
+def test_gm_arbiter_reviews_exit_offer_and_high_tension_conflict(tmp_path):
+    from core.schema import ArbiterDecision, CognitionStage, WorldProposal
+    engine = build_engine(runs_dir=tmp_path)
+
+    # 1. Routine turn does NOT call arbiter (0 extra LLM calls).
+    state = engine.new_game(seed=16)
+    state.player_room = state.killer_room = "hall"
+    arbiter_calls = []
+    orig_adj = engine.arbiter.adjudicate
+
+    def spy_adj(st, case, persona, kout, trigger, paction=None):
+        arbiter_calls.append(trigger)
+        return orig_adj(st, case, persona, kout, trigger, paction)
+
+    engine.arbiter.adjudicate = spy_adj
+    engine._apply_killer_with_arbiter(state, KillerOutput(speech="早。"), PlayerAction(action="talk", text="早。"))
+    assert arbiter_calls == []
+
+    # 2. Arbiter can deny an OOC exit offer (e.g. killer's thought is hostile/suspicious).
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=False, override_action="deny_exit", reason="內心仍在高度懷疑，直接放行不合邏輯。"
+    )
+    rejected = engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(
+            thought="她肯定在騙我，不能放她走。",
+            speech="好吧你走吧。",
+            world_proposals=[WorldProposal(flag="killer_offered_exit", value=True, reason="突兀放行")],
+        ),
+        PlayerAction(action="talk", text="帶我出去。"),
+    )
+    assert not state.world_flags.get("killer_offered_exit")
+    assert any("規則裁判 AI 駁回放行" in r.get("reason", "") for r in rejected)
+
+    # 3. Arbiter can escalate high-tension exposed standoff even if killer AI hesitated.
+    state2 = engine.new_game(seed=17)
+    state2.player_room = state2.killer_room = "hall"
+    state2.cognition_stage = CognitionStage.EXPOSED
+    state2.suspicion = 80
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=True, override_action="attempt_kill", reason="掩護徹底破產且已多次警告，衝突不可避免。"
+    )
+    engine._apply_killer_with_arbiter(
+        state2,
+        KillerOutput(thought="退路已經斷了，不能讓她活著離開。", speech="……", dialogue_assessment="threatening"),
+        PlayerAction(action="talk", text="我已經知道一切了。", approach="threat"),
+    )
+    assert state2.status == GameStatus.DEAD
+    assert state2.ending_reason == "killer_attempted_kill"

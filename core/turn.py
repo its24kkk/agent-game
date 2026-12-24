@@ -3,12 +3,13 @@ from __future__ import annotations
 from typing import Any
 from threading import RLock
 
+from agents.arbiter import ArbiterAgent
 from agents.killer_stub import KillerAgent
 from agents.narrator import NarratorAgent
-from .rules import apply_killer_output, finalize_accusation, initial_state, resolve_player_action, evidence_requirements_met, major_action_cost
+from .rules import apply_killer_output, finalize_accusation, initial_state, resolve_player_action, evidence_requirements_met, major_action_cost, kill_gate_open
 from .input_guard import inspect_player_input
 from .exploration import known_map
-from .schema import CaseData, GameEvent, GameState, GameStatus, Persona, PlayerAction, Slot, TurnResult, PhoneConversation
+from .schema import CaseData, CognitionStage, GameEvent, GameState, GameStatus, Persona, PlayerAction, Slot, TurnResult, PhoneConversation
 from .storage import ProfileStore, RunStore
 from .visibility import killer_view, narrator_view
 
@@ -31,6 +32,7 @@ class GameEngine:
         self.persona = persona
         self.killer = killer
         self.narrator = narrator
+        self.arbiter = ArbiterAgent(killer.gateway)
         self.store = store or RunStore()
         self.profiles = ProfileStore(self.store.root)
         self.config = config or {}
@@ -377,7 +379,7 @@ class GameEngine:
                     output = output.model_copy(update={"stat_proposals": [p for p in output.stat_proposals if not (p.stat == "suspicion" and p.delta > 0)]})
                 if social and social["skill"] == "persuasion" and social["outcome"] in {"failure","critical_failure"}:
                     output = output.model_copy(update={"world_proposals": [p for p in output.world_proposals if p.flag != "killer_offered_exit"], "stat_proposals":[p for p in output.stat_proposals if not (p.stat == "trust" and p.delta > 0)]})
-                rejected.extend(apply_killer_output(state, self.case, self.persona, output, resolved_action))
+                rejected.extend(self._apply_killer_with_arbiter(state, output, resolved_action))
                 if is_dialogue_turn and (state.conversation_turns_in_session >= self.max_talk_turns_per_session or state.player_room!=state.killer_room):
                     self._close_dialogue_session(state)
                 if state.killer_room == state.player_room and output.speech:
@@ -595,7 +597,7 @@ class GameEngine:
                     view=killer_view(state,self.case,self.persona.model_dump(mode="json"),"scheduled")
                     if not self.memory_enabled: view["memory_summaries"]=[];view["known_facts"]=[]
                     output=self.killer.act(state,self.case,self.persona,view,None)
-                    apply_killer_output(state,self.case,self.persona,output,None)
+                    self._apply_killer_with_arbiter(state, output, None)
         if state.status == GameStatus.ONGOING:
             state.elapsed_minutes = target
 
@@ -628,7 +630,7 @@ class GameEngine:
                 view["memory_summaries"] = []
                 view["known_facts"] = []
             output = self.killer.act(state, self.case, self.persona, view, None)
-            rejected = apply_killer_output(state, self.case, self.persona, output, None)
+            rejected = self._apply_killer_with_arbiter(state, output, None)
             # Proactive AI fallback: if player exposed a destroyable clue without
             # taking it, or left a locked room open under high vigilance, enforce
             # deterministic opponent counterplay at slot end.
@@ -856,6 +858,31 @@ class GameEngine:
         except Exception as exc:
             message = f"指認未完成：{exc}"
             return TurnResult(state=backup, outcome="rejected", player_message=message, rejected=[{"reason": message}])
+
+    def _apply_killer_with_arbiter(self, state: GameState, output, player_action: PlayerAction | None):
+        """Invoke the GM Rule Arbiter only at high-stakes pivotal moments."""
+        has_kill = any(a.tool == "attempt_kill" for a in output.actions)
+        has_exit = any(w.flag == "killer_offered_exit" and w.value for w in output.world_proposals)
+        same_room = state.killer_room == state.player_room
+        # Preview projected suspicion so high-tension checks trigger on the turn crossing the gate.
+        proj_susp = state.suspicion + sum(p.delta for p in output.stat_proposals if p.stat == "suspicion")
+        exposed_or_crossing = state.cognition_stage == CognitionStage.EXPOSED or proj_susp >= 70
+        high_tension = (
+            state.status == GameStatus.ONGOING
+            and same_room
+            and exposed_or_crossing
+            and (kill_gate_open(state, self.persona) or proj_susp >= 75)
+            and not has_kill
+            and (output.dialogue_assessment in {"threatening", "accusatory"} or proj_susp >= 75)
+        )
+        decision = None
+        if has_kill:
+            decision = self.arbiter.adjudicate(state, self.case, self.persona, output, "review_kill_attempt", player_action)
+        elif has_exit:
+            decision = self.arbiter.adjudicate(state, self.case, self.persona, output, "review_exit_offer", player_action)
+        elif high_tension:
+            decision = self.arbiter.adjudicate(state, self.case, self.persona, output, "evaluate_high_tension", player_action)
+        return apply_killer_output(state, self.case, self.persona, output, player_action, arbiter_decision=decision)
 
     @staticmethod
     def _record(state: GameState, actor: str, event_type: str, message: str, *, player: bool,
