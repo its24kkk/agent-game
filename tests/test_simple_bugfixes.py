@@ -27,7 +27,7 @@ def test_wrong_accusation_reachable_with_real_case(tmp_path):
     assert result.state.ending_reason == "escaped_wrong_accusation"
 
 
-def test_affection_floor_injected_when_model_omits_it(tmp_path):
+def test_affection_nudge_injected_when_model_omits_it(tmp_path):
     engine = build_engine(runs_dir=tmp_path)
     state = engine.new_game(seed=2)
     state.player_room = state.killer_room = "hall"
@@ -48,8 +48,10 @@ def test_threat_raises_suspicion_at_api_scale(tmp_path):
             KillerOutput(speech="……", stat_proposals=[
                 StatProposal(stat="respect", delta=-2, reason="被威脅")]),
             PlayerAction(action="talk", text="我會報警抓你，你別逼我。"))
-    # Repeated threats must escalate suspicion, not only drop respect.
-    assert state.suspicion >= 40
+    # Repeated threats must escalate suspicion (graduated minimum),
+    # not only drop respect. Direct calls bypass conversation history,
+    # so no repeat-hostility bonus applies here: 5 rounds x +6.
+    assert state.suspicion >= 30
 
 
 def test_verbatim_repeat_gains_decay(tmp_path):
@@ -63,7 +65,43 @@ def test_verbatim_repeat_gains_decay(tmp_path):
     assert state.affection < 45
 
 
-def test_escort_offer_when_release_score_met(tmp_path):
+def test_model_proposed_stats_are_not_overridden(tmp_path):
+    # Wide band: a proposed 0/negative is the model's call and stands,
+    # even for clearly empathetic dialogue. No engine floor rewrites it.
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=8)
+    state.player_room = state.killer_room = "hall"
+    affection_before, trust_before = state.affection, state.trust
+    apply_killer_output(
+        state, engine.case, engine.persona,
+        KillerOutput(speech="別說了。", stat_proposals=[
+            StatProposal(stat="affection", delta=0, reason="無動於衷"),
+            StatProposal(stat="trust", delta=-2, reason="覺得是套話")]),
+        PlayerAction(action="talk", text="我理解你，你也很難，辛苦了，我陪你。"))
+    assert state.affection == affection_before
+    assert state.trust < trust_before
+
+
+def test_suspicion_gradient_accusation_below_threat(tmp_path):
+    from core.rules import _suspicion_gradient
+    assert _suspicion_gradient({"accusation"}, 0) < _suspicion_gradient({"threat"}, 0)
+    assert _suspicion_gradient({"threat"}, 0) < _suspicion_gradient({"threat", "accusation"}, 0)
+    assert _suspicion_gradient({"threat"}, 5) <= 10  # capped
+    assert _suspicion_gradient({"empathy"}, 3) == 0
+
+
+def test_escort_engine_fallback_only_at_very_high_score(tmp_path):
+    # Mid-range warmth: no auto-offer; release is the model's proposal.
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=9)
+    state.player_room = state.killer_room = "hall"
+    state.trust, state.respect, state.affection = 28, 27, 34
+    apply_killer_output(state, engine.case, engine.persona, KillerOutput(speech="再說吧。"),
+                        PlayerAction(action="talk", text="你願意帶我離開這裡嗎？"))
+    assert not state.world_flags.get("killer_offered_exit")
+
+
+def test_escort_offer_when_fallback_score_met(tmp_path):
     engine = build_engine(runs_dir=tmp_path)
     state = engine.new_game(seed=5)
     state.player_room = state.killer_room = "hall"

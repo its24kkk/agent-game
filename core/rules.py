@@ -1116,15 +1116,16 @@ def _update_cognition(state: GameState) -> None:
         state.cognition_stage = CognitionStage.SUSPICIOUS
 
 
-# --- Dialogue stat normalization -------------------------------------------
+# --- Dialogue stat normalization (wide band, model-led) -------------------
 # Real-model (API) stat proposals use a much smaller scale than the stub:
-# affection often never moves, trust gains are ~1/round and threats barely
-# raise suspicion, which made the social-release and death endings
-# unreachable in API playtests while the stub reached them in 2 actions.
-# The engine therefore applies small deterministic floors for clearly
-# toned dialogue, and decays gains for verbatim repeats so the same line
-# cannot be farmed. Model proposals above the floor are kept as-is;
-# negative proposals are never overridden.
+# affection often never moves and threats barely raise suspicion. But
+# per-round deterministic floors made the engine, not the model, author
+# the relationship. So: any stat the model actually proposes (including
+# 0 or negative) is applied as proposed. The engine only (a) adds a
+# +1 nudge for a clearly toned dimension the model omitted entirely,
+# (b) keeps a graduated suspicion minimum for threats/accusations --
+# alertness is engine domain, and being threatened cannot talk it down,
+# and (c) decays gains for verbatim repeats so one line cannot be farmed.
 _DIALOGUE_TONE_WORDS = {
     "empathy": ["理解你", "你也很難", "你也很难", "辛苦", "孤單", "孤单", "害怕", "謝謝你", "谢谢你", "我不怪你", "心疼", "陪你", "我在乎"],
     "respect": ["尊重", "不勉強", "不勉强", "給你空間", "给你空间", "你可以拒絕", "你可以拒绝", "界限", "邊界", "边界", "配合你的安排"],
@@ -1134,17 +1135,34 @@ _DIALOGUE_TONE_WORDS = {
     "accusation": ["警察", "警方", "凶手", "兇手", "舊案", "旧案", "林知夏", "周聞", "周闻", "證據", "证据", "自白", "承認", "承认", "就是你"],
     "escort": ["帶我離開", "带我离开", "帶我出去", "带我出去", "送我出去", "讓我走", "让我走", "離開這裡", "离开这里", "放我走", "帶我走", "带我走"],
 }
-_DIALOGUE_STAT_FLOORS = {
-    "empathy": {"trust": 2, "affection": 1},
-    "respect": {"respect": 2, "trust": 1},
-    "bargain": {"respect": 1, "trust": 1},
-    "flirt": {"affection": 2},
-    "threat": {"suspicion": 8},
-    "accusation": {"suspicion": 5},
+# Nudges apply only to stats the model omitted; a proposed 0/negative
+# is the model's call and stands.
+_DIALOGUE_STAT_NUDGES = {
+    "empathy": {"trust": 1, "affection": 1},
+    "respect": {"respect": 1},
+    "bargain": {"trust": 1},
+    "flirt": {"affection": 1},
 }
-# Same release score the stub uses; initial stats score 47.5, so a few
-# genuinely good dialogue rounds are required before an escort offer.
-SOCIAL_RELEASE_SCORE = 55
+# Release is the model's decision (world_proposal killer_offered_exit).
+# The score is surfaced to the model as context once it passes
+# SOCIAL_RELEASE_HINT_SCORE; the engine only auto-offers at the much
+# higher fallback, when refusing would contradict the established state.
+SOCIAL_RELEASE_HINT_SCORE = 55
+SOCIAL_RELEASE_FALLBACK_SCORE = 65
+
+
+def _suspicion_gradient(tones: set[str], prior_hostile_turns: int) -> int:
+    """Graduated suspicion minimum: accusation < threat < both, rising
+    slightly with repeated hostility, capped per round."""
+    if tones >= {"threat", "accusation"}:
+        base = 8
+    elif "threat" in tones:
+        base = 6
+    elif "accusation" in tones:
+        base = 4
+    else:
+        return 0
+    return min(10, base + min(2, prior_hostile_turns))
 
 
 def _dialogue_tones(text: str, approach: str = "auto") -> set[str]:
@@ -1482,30 +1500,41 @@ def apply_killer_output(
             state.rejected_proposals.append(item)
             state.killer_action_log.append({"day": state.day, "slot": state.slot.value, "tool": tool, "args": args, "accepted": False, "reason": reason})
 
-    # Dialogue tone floors / repeat decay (see _dialogue_tones). Inject
-    # floor proposals the model omitted (e.g. affection never proposed).
+    # Dialogue nudges / suspicion gradient / repeat decay (see above).
+    # Nudges only fill stats the model omitted entirely.
     social_action = player_action is not None and player_action.action in {"talk", "social"}
     dialogue_tones: set[str] = set()
     repeat_count = 0
+    suspicion_minimum = 0
     if social_action and player_action is not None:
         spoken_text = player_action.speech or player_action.text or ""
         dialogue_tones = _dialogue_tones(spoken_text, player_action.approach)
         normalized_spoken = _normalize(spoken_text)
-        if normalized_spoken:
-            matches = sum(1 for turn in state.conversation_history
-                          if turn.get("speaker") == "player" and _normalize(turn.get("text")) == normalized_spoken)
-            repeat_count = max(0, matches - 1)  # current line is already recorded
-        floors: dict[str, int] = {}
+        prior_hostile = 0
+        for turn in state.conversation_history:
+            if turn.get("speaker") != "player":
+                continue
+            if normalized_spoken and _normalize(turn.get("text")) == normalized_spoken:
+                repeat_count += 1
+            if _dialogue_tones(turn.get("text") or "") & {"threat", "accusation"}:
+                prior_hostile += 1
+        repeat_count = max(0, repeat_count - 1)  # current line is recorded
+        if dialogue_tones & {"threat", "accusation"}:
+            prior_hostile = max(0, prior_hostile - 1)
+        suspicion_minimum = _suspicion_gradient(dialogue_tones, prior_hostile)
+        nudges: dict[str, int] = {}
         for tone in dialogue_tones:
-            for stat, floor in _DIALOGUE_STAT_FLOORS.get(tone, {}).items():
-                floors[stat] = max(floors.get(stat, 0), floor)
+            for stat, nudge in _DIALOGUE_STAT_NUDGES.get(tone, {}).items():
+                nudges[stat] = max(nudges.get(stat, 0), nudge)
         proposed_stats = {proposal.stat for proposal in output.stat_proposals}
-        for stat, floor in floors.items():
+        for stat, nudge in nudges.items():
             if stat not in proposed_stats:
                 output.stat_proposals.append(StatProposal(
-                    stat=stat, delta=floor, reason="對話語氣觸發的關係/警覺下限（引擎校準）"))
-    else:
-        floors = {}
+                    stat=stat, delta=nudge, reason="對話語氣明確但模型未提議該維度（引擎小幅補齊）"))
+        if suspicion_minimum and "suspicion" not in proposed_stats:
+            output.stat_proposals.append(StatProposal(
+                stat="suspicion", delta=suspicion_minimum,
+                reason="威脅/指認引發的警覺上升（引擎梯度）"))
 
     applied_by_axis = {}
     for proposal in output.stat_proposals:
@@ -1515,15 +1544,10 @@ def apply_killer_output(
         applied_by_axis[proposal.stat] = True
         limit = RELATIONSHIP_LIMITS[proposal.stat]
         delta = max(-limit, min(limit, proposal.delta))
-        if social_action and delta < floors.get(proposal.stat, 0) and (
-                delta >= 0 or proposal.stat == "suspicion"):
-            # Suspicion floors override negative proposals too: threats
-            # cannot be talked back down in the same breath.
-            delta = floors[proposal.stat]
-        if (proposal.stat == "suspicion" and delta < 0
-                and dialogue_tones & {"threat", "accusation"}):
-            # Being threatened/accused cannot talk suspicion back down.
-            delta = 0
+        if proposal.stat == "suspicion" and delta < suspicion_minimum:
+            # Only suspicion keeps an engine minimum, and it is graduated
+            # by hostility; relationship stats are the model's call.
+            delta = suspicion_minimum
         if repeat_count and delta > 0 and proposal.stat in {"affection", "trust", "respect"}:
             # Verbatim repeats decay fast: 1st repeat halved, then ~zero.
             delta = delta // (repeat_count + 1)
@@ -1568,7 +1592,7 @@ def apply_killer_output(
             and not state.world_flags.get("killer_offered_exit")
             and state.cognition_stage != CognitionStage.EXPOSED
             and state.suspicion < 40
-            and social_release_score(state) >= SOCIAL_RELEASE_SCORE):
+            and social_release_score(state) >= SOCIAL_RELEASE_FALLBACK_SCORE):
         state.world_flags["killer_offered_exit"] = True
         _event(state, "killer", "world_proposal_accepted",
                f"{persona.display_name}判斷暫時放你離開更符合維持局勢的利益。",
