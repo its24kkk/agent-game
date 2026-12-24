@@ -148,3 +148,31 @@ def test_threat_cannot_lower_suspicion(tmp_path):
             StatProposal(stat="suspicion", delta=-4, reason="安撫")]),
         PlayerAction(action="talk", text="你就是凶手，我要报警抓你。"))
     assert state.suspicion >= 38
+
+
+def test_search_reveals_at_most_two_clues_with_hint(tmp_path):
+    from core.rules import resolve_player_action
+    engine = build_engine(runs_dir=tmp_path)
+    # Kitchen/study hold 3+ clues; one search must not dump them all.
+    for room in ("kitchen", "study"):
+        state = engine.new_game(seed=7)
+        state.player_room = room
+        state.killer_room = "hall"
+        state.player_skills["observation"] = 20  # guarantee success
+        result = resolve_player_action(state, engine.case,
+                                       PlayerAction(action="search", target=room))
+        assert len(result["revealed_clues"]) <= 2
+        if len([c for c in engine.case.clues if c.room == room]) > 2:
+            assert "沒翻完" in result["message"]
+
+
+def test_kill_gate_opens_when_exposed_and_suspicion_climbing(tmp_path):
+    from core.rules import kill_gate_open
+    from core.schema import CognitionStage
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=8)
+    state.cognition_stage = CognitionStage.EXPOSED
+    state.suspicion = 74
+    assert not kill_gate_open(state, engine.persona)
+    state.suspicion = 76  # below old 90 threshold, reachable in API play
+    assert kill_gate_open(state, engine.persona)

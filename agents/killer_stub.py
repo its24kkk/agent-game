@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from .llm import LLMGateway
-from core.rules import _contains_any, _normalize, calculate_story_pressure
+from core.rules import _contains_any, _normalize, calculate_story_pressure, kill_gate_open
 from core.schema import (
     CaseData,
     DailyPlan,
@@ -53,9 +53,7 @@ class KillerStub:
             return KillerOutput(mood="tired",speech="很晚了。你先休息吧。" if state.trust<40 else "今天先到這裡吧，想休息就休息。")
         if trigger in {"slot_end","scheduled"}:
             planned_actions = [item.get("intended_action") for item in view.get("current_plan", [])]
-            kill_threshold = persona.high_affection_kill_threshold if state.affection >= 60 else persona.kill_suspicion_threshold
-            final_day = max(1, state.time_limit_minutes // (24 * 60))
-            if state.killer_room == state.player_room and state.cognition_stage.value == "exposed" and (state.suspicion >= kill_threshold or (state.day >= final_day and state.slot == Slot.EVENING) or view.get("story_pressure", 0) >= 85):
+            if state.killer_room == state.player_room and state.cognition_stage.value == "exposed" and kill_gate_open(state, persona):
                 return KillerOutput(
                     thought="主角已經識破我的身份，繼續維持表面關係不再有意義。",
                     speech="我原本希望你能自己停下來。看來我們都沒有選擇了。",

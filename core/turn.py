@@ -249,6 +249,7 @@ class GameEngine:
                         self._record(trial,"system","encounter",f"{self.persona.display_name}試圖阻止你，但你完成了嘗試。",player=True,killer=True)
                     if blocked:
                         message=f"{self.persona.display_name}"+("出聲要求你先停下。" if pre_output.intervention=="ask" else "介入並阻止了這次嘗試。")
+                        message+="你可以解釋你在做什麼、換個時機、等他不在場時再試，或先離開這個房間。"
                         self._record(state,"system","encounter",message,player=True,killer=True,details={"ask_attempt":view["player_attempt"]} if pre_output.intervention=="ask" else {})
                         rejected.extend(apply_killer_output(state,self.case,self.persona,pre_output,attempt))
                         if pre_output.intervention=="block":

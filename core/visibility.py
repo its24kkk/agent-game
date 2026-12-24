@@ -4,7 +4,7 @@ from .ordinary_objects import all_items
 from typing import Any
 
 from .schema import CaseData, GameState
-from .rules import SOCIAL_RELEASE_HINT_SCORE, calculate_story_pressure, social_release_score
+from .rules import SOCIAL_RELEASE_HINT_SCORE, calculate_story_pressure, kill_gate_open, social_release_score
 
 
 def killer_view(state: GameState, case: CaseData, persona: dict[str, Any], trigger: str) -> dict[str, Any]:
@@ -72,6 +72,13 @@ def killer_view(state: GameState, case: CaseData, persona: dict[str, Any], trigg
         # enough that offering an exit is plausible if it fits the
         # character's interests. The decision stays with the model.
         "exit_offer_plausible": social_release_score(state) >= SOCIAL_RELEASE_HINT_SCORE,
+        # Context only, not an instruction: when identity is exposed the
+        # character may weigh negotiating, fleeing, destroying evidence,
+        # or direct conflict (attempt_kill, engine-gated). Choice is theirs.
+        "conflict_gate_open": bool(same_room and state.cognition_stage.value == "exposed"
+                                   and kill_gate_open(state, type("P", (), {
+                                       "kill_suspicion_threshold": persona.get("kill_suspicion_threshold", 90),
+                                       "high_affection_kill_threshold": persona.get("high_affection_kill_threshold", 110)})())),
         "own_world_commitments": {
             key: value for key, value in state.world_flags.items()
             if key in {"killer_offered_exit", "killer_shared_secret", "killer_made_promise"}

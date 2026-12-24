@@ -44,6 +44,25 @@ def calculate_story_pressure(state: GameState) -> int:
     slot_pressure = slot_index * 5
     risk_pressure = state.suspicion * 0.35 + state.vigilance * 0.15
     return max(0, min(100, round(day_pressure + slot_pressure + risk_pressure)))
+def kill_gate_open(state: GameState, persona) -> bool:
+    """Engine gate only; whether to attack stays the character's choice.
+
+    Previously suspicion had to reach the persona threshold (90) or story
+    pressure 85, which real-model play never reached, so the death ending
+    was unreachable in API games. Once identity is exposed (suspicion>=70)
+    and suspicion is still climbing past 75, direct conflict is allowed;
+    the model may equally negotiate, flee, or destroy evidence instead.
+    """
+    threshold = persona.high_affection_kill_threshold if state.affection >= 60 else persona.kill_suspicion_threshold
+    final_day = max(1, state.time_limit_minutes // (24 * 60))
+    return (
+        state.suspicion >= threshold
+        or (state.cognition_stage == CognitionStage.EXPOSED and state.suspicion >= 75)
+        or calculate_story_pressure(state) >= 85
+        or (state.day >= final_day and state.slot == Slot.EVENING)
+    )
+
+
 ACTION_TIME_COSTS = {
     "move": 5,
     "search": 20,
@@ -602,24 +621,41 @@ def _resolve_search(state: GameState, case: CaseData, target_room: str | None = 
     if room != state.player_room:
         raise ValueError("你只能搜索自己目前所在的房間。")
     prior_attempts = state.clue_search_attempts.get(room, 0)
-    # Re-examining a room after a failed search grants DND-style advantage.
-    check = _roll_check(state, "observation", 10, f"search:{room}:{prior_attempts}", advantage=prior_attempts > 0)
+    # Advantage only after a *failed* search of this room, not after any
+    # prior search (a successful-but-partial search should not snowball).
+    last_search = next((c for c in reversed(state.skill_checks)
+                        if str(c.get("label", "")).startswith(f"search:{room}:")), None)
+    check = _roll_check(state, "observation", 10, f"search:{room}:{prior_attempts}",
+                        advantage=bool(last_search) and last_search["outcome"] in {"failure", "critical_failure"})
     newly_revealed: list[str] = []
     found_items: list[str] = []
-    for clue in case.clues:
-        if clue.room != room or state.clue_status.get(clue.id) != ClueStatus.HIDDEN:
-            continue
-        if check["outcome"] in {"critical_success", "success"} and check["total"] >= clue.discovery_dc:
-            state.clue_status[clue.id] = ClueStatus.REVEALED
-            if clue.id not in state.discovered_clues:
-                state.discovered_clues.append(clue.id)
-            newly_revealed.append(clue.id)
-    for item in all_items(state, case):
-        if state.item_locations.get(item.id) != room or item.id in state.discovered_items:
-            continue
-        if check["outcome"] in {"critical_success", "success"} and check["total"] >= item.discovery_dc:
-            state.discovered_items.append(item.id)
-            found_items.append(item.id)
+    # One search surfaces at most two clues and one item, easiest first;
+    # ties break by seed so different seeds genuinely find things in a
+    # different order. The rest needs another search (pacing, not a wall).
+    def _order(dc: int, ident: str) -> tuple[int, int]:
+        return (dc, random.Random(f"{state.seed}:{room}:{ident}").randrange(1_000_000))
+    eligible_clues = sorted(
+        (c for c in case.clues if c.room == room
+         and state.clue_status.get(c.id) == ClueStatus.HIDDEN
+         and check["outcome"] in {"critical_success", "success"}
+         and check["total"] >= c.discovery_dc),
+        key=lambda c: _order(c.discovery_dc, c.id))
+    for clue in eligible_clues[:2]:
+        state.clue_status[clue.id] = ClueStatus.REVEALED
+        if clue.id not in state.discovered_clues:
+            state.discovered_clues.append(clue.id)
+        newly_revealed.append(clue.id)
+    eligible_items = sorted(
+        (i for i in all_items(state, case)
+         if state.item_locations.get(i.id) == room
+         and i.id not in state.discovered_items
+         and check["outcome"] in {"critical_success", "success"}
+         and check["total"] >= i.discovery_dc),
+        key=lambda i: (0 if i.item_type == "key" else 1, *_order(i.discovery_dc, i.id)))
+    for item in eligible_items[:1]:
+        state.discovered_items.append(item.id)
+        found_items.append(item.id)
+    more_remain = len(eligible_clues) > 2 or len(eligible_items) > 1
     state.clue_search_attempts[room] = state.clue_search_attempts.get(room, 0) + 1
     if room not in state.searched_rooms:
         state.searched_rooms.append(room)
@@ -639,6 +675,8 @@ def _resolve_search(state: GameState, case: CaseData, target_room: str | None = 
         lines.append("看起來沒有發現新的、對案件有用的線索。" if success else "這次搜索沒有成功，看起來沒有找到對案件有用的新線索。")
     elif not newly_revealed:
         lines.append("這次沒有取得新的案件線索，但找到的物品可能有助於後續調查或行動。")
+    if more_remain:
+        lines.append("這個房間似乎還有沒翻完的地方，再仔細搜一次可能還有發現。")
     result_message = "\n\n".join(lines)
     return {
         "action": "search",
@@ -1459,15 +1497,12 @@ def apply_killer_output(
                     reason = f"新計畫格式錯誤：{exc}"
 
         elif tool == "attempt_kill":
-            threshold = persona.high_affection_kill_threshold if state.affection >= 60 else persona.kill_suspicion_threshold
-            final_day = max(1, state.time_limit_minutes // (24 * 60))
-            allowed_time = (state.day >= final_day and state.slot == Slot.EVENING) or calculate_story_pressure(state) >= 85
             if not same_room:
                 reason = "凶手必須與主角處於同一房間，才能發動直接衝突。"
             elif state.cognition_stage != CognitionStage.EXPOSED:
                 reason = "認知階段尚未達到識破。"
-            elif state.suspicion < threshold and not allowed_time:
-                reason = f"懷疑值未達動手門檻 {threshold}，且劇情壓力尚未達到提前升級門檻，且尚未到最後一天晚上。"
+            elif not kill_gate_open(state, persona):
+                reason = "懷疑與劇情壓力尚未達到直接衝突的門檻。"
             else:
                 defense = next((x for x in state.inventory if any(i.id == x and i.item_type == "defense" for i in all_items(state, case))), None)
                 if defense:
