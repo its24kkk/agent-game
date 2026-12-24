@@ -576,16 +576,16 @@ class GameEngine:
                 next_boundary+=self.slot_length_minutes
             elif next_tick==tick:
                 state.npc_next_action_minute=next_tick+self.npc_interval_minutes
-                # Throttle redundant mid-slot scheduled calls during quiet waiting
-                # when player and NPC are in different rooms, suspicion is low,
-                # and no pending offscreen evidence plan needs mid-slot movement.
-                recent_player_actions = [e.event_type for e in state.events[-4:] if e.actor == "player"]
+                # Throttle redundant mid-slot scheduled calls only after 4+
+                # consecutive quiet waits in a different room with low suspicion
+                # and no pending offscreen evidence plan.
+                recent_player_actions = [e.event_type for e in state.events if e.actor == "player"][-4:]
                 has_offscreen_plan = any(
                     p.slot == state.slot and p.status == "pending" and p.intended_action == "destroy_evidence"
                     for p in state.daily_plan
                 )
                 quiet_wait = (
-                    bool(recent_player_actions)
+                    len(recent_player_actions) >= 4
                     and all(et == "player_wait" for et in recent_player_actions)
                     and state.player_room != state.killer_room
                     and state.suspicion < 40

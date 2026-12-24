@@ -382,3 +382,34 @@ def test_difficulty_presets_and_ending_gallery_profile(tmp_path):
     assert profile["total_games"] >= 1
     assert "escaped_wrong_accusation" in profile["unlocked_endings"]
     assert "迷雾误判" in engine.profiles.gallery_markdown()
+
+
+def test_single_wait_still_triggers_scheduled_npc_action(tmp_path):
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=7)
+    state.killer_room = "study"
+    state.elapsed_minutes = engine.npc_interval_minutes - 1
+    called = []
+
+    def spy_act(st, case, persona, view, action):
+        called.append(view["trigger"])
+        return KillerOutput()
+
+    engine.killer.act = spy_act
+    engine.submit_action(state, PlayerAction(action="wait"))
+    assert "scheduled" in called
+
+
+def test_exposed_revokes_stale_killer_offered_exit_flag(tmp_path):
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=15)
+    state.player_room = state.killer_room = "hall"
+    state.world_flags["killer_offered_exit"] = True
+    state.suspicion = 68
+    apply_killer_output(
+        state, engine.case, engine.persona,
+        KillerOutput(speech="夠了。"),
+        PlayerAction(action="talk", text="你就是凶手，我要報警抓你。", approach="threat"),
+    )
+    assert state.cognition_stage.value == "exposed"
+    assert state.world_flags.get("killer_offered_exit") is False

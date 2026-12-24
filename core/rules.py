@@ -632,6 +632,8 @@ def _social_check(state, action):
         if check["outcome"] in {"failure", "critical_failure"}:
             state.suspicion = min(100, state.suspicion + 4)
             _update_cognition(state)
+    if state.cognition_stage == CognitionStage.EXPOSED and state.world_flags.get("killer_offered_exit"):
+        state.world_flags["killer_offered_exit"] = False
         return check
     difficulty = 10 + (state.vigilance // 25 if skill == "composure" else state.suspicion // 20)
     return _roll_check(state, skill, difficulty, f"social:{skill}")
@@ -1366,6 +1368,9 @@ def _record_claim(state: GameState, case: CaseData, text: str, tags: list[str]) 
 
 
 def _execute_attempt_kill(state: GameState, case: CaseData, persona: Persona) -> str:
+    # Direct conflict immediately revokes any earlier exit offer.
+    if state.world_flags.get("killer_offered_exit"):
+        state.world_flags["killer_offered_exit"] = False
     defense = next((x for x in state.inventory if any(i.id == x and i.item_type == "defense" for i in all_items(state, case))), None)
     if defense:
         state.inventory.remove(defense)
@@ -1774,6 +1779,8 @@ def apply_killer_output(
                player=True, killer=True, details={"flag": "killer_offered_exit", "value": True})
 
     _update_cognition(state)
+    if state.cognition_stage == CognitionStage.EXPOSED and state.world_flags.get("killer_offered_exit"):
+        state.world_flags["killer_offered_exit"] = False
 
     # Two-stage high-tension escalation fallback: models stay free to choose
     # how to react when conflict_gate_open first activates, but if the player

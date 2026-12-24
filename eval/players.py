@@ -90,7 +90,7 @@ def _find_killer(engine, state):
     return _move_to(engine, state, "hall")
 
 
-def run_adaptive_key_route(engine, seed: int, max_steps: int = 40):
+def run_adaptive_key_route(engine, seed: int, max_steps: int = 50):
     """State-aware key + full-evidence runner resilient to NPC movement/blocking."""
     from core.schema import ClueStatus, GameStatus
     state = engine.new_game(seed=seed)
@@ -106,11 +106,21 @@ def run_adaptive_key_route(engine, seed: int, max_steps: int = 40):
         if door_to_unlock and state.door_locked.get(door_to_unlock, False):
             state = _move_to(engine, state, "hall")
             steps += 1
-            state = _step(engine, state, PlayerAction(action="unlock", target=door_to_unlock))
+            res = engine.submit_action(state, PlayerAction(action="unlock", target=door_to_unlock))
+            state = res.state
             steps += 1
+            if state.night_pending and state.status == GameStatus.ONGOING:
+                state = engine.finish_night(state).state
+            if res.outcome == "rejected" and state.door_locked.get(door_to_unlock, False):
+                # Back off briefly if NPC blocked the unlock in hall.
+                state = _step(engine, state, PlayerAction(action="wait"))
+                steps += 1
+                state = _step(engine, state, PlayerAction(action="unlock", target=door_to_unlock))
+                steps += 1
         state = _move_to(engine, state, room)
         steps += 1
-        for _ in range(6):
+        blocked_streak = 0
+        for _ in range(8):
             if state.status != GameStatus.ONGOING or state.escape_pending or steps >= max_steps:
                 break
             missing = [
@@ -125,13 +135,32 @@ def run_adaptive_key_route(engine, seed: int, max_steps: int = 40):
                 can_take_item = t in state.discovered_items and state.item_locations.get(t) == room
                 can_take_clue = state.clue_status.get(t) == ClueStatus.REVEALED
                 if can_take_item or can_take_clue:
-                    state = _step(engine, state, PlayerAction(action="take", target=t))
+                    res = engine.submit_action(state, PlayerAction(action="take", target=t))
+                    state = res.state
                     steps += 1
-                    took_any = True
+                    if state.night_pending and state.status == GameStatus.ONGOING:
+                        state = engine.finish_night(state).state
+                    if res.outcome != "rejected":
+                        took_any = True
+                        blocked_streak = 0
+                    else:
+                        blocked_streak += 1
             if took_any:
                 continue
-            state = _step(engine, state, PlayerAction(action="search", target=room))
+            if blocked_streak >= 2 and state.player_room == state.killer_room:
+                # NPC is blocking us in this room; step back to cell and wait once.
+                state = _move_to(engine, state, "cell")
+                state = _step(engine, state, PlayerAction(action="wait"))
+                state = _move_to(engine, state, room)
+                steps += 3
+                blocked_streak = 0
+                continue
+            res = engine.submit_action(state, PlayerAction(action="search", target=room))
+            state = res.state
             steps += 1
+            if state.night_pending and state.status == GameStatus.ONGOING:
+                state = engine.finish_night(state).state
+            blocked_streak = blocked_streak + 1 if res.outcome == "rejected" else 0
     if state.status == GameStatus.ONGOING and not state.escape_pending and "K_EXIT" in state.inventory:
         state = _move_to(engine, state, "hall")
         state = _step(engine, state, PlayerAction(action="escape"))
@@ -149,7 +178,7 @@ def run_adaptive_social_route(engine, seed: int, max_rounds: int = 8):
         ("我不會逼你現在回答，但我希望你把我當成可以談條件的人。", "respect"),
         ("如果我保證離開後先去醫院、不立刻報警，你需要什麼條件？", "bargain"),
         ("我可以答應不追問過去的事，我們各退一步好嗎？", "bargain"),
-        ("既然你也不想把事情鬧大，你願意親自殺個安排帶我離開這裡嗎？", "persuasion"),
+        ("既然你也不想把事情鬧大，你願意親自做個安排帶我離開這裡嗎？", "persuasion"),
         ("我說話算話，你現在願意帶我離開這裡嗎？", "persuasion"),
         ("請你帶我出去，我保證不會追究。", "persuasion"),
     ]
