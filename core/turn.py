@@ -9,6 +9,7 @@ from agents.narrator import NarratorAgent
 from .rules import (
     SOCIAL_RELEASE_HINT_SCORE,
     _dialogue_tones,
+    all_clues,
     apply_killer_output,
     evidence_requirements_met,
     finalize_accusation,
@@ -547,7 +548,7 @@ class GameEngine:
                 details = [check]
             elif action.action == "analyze":
                 from .rules import _roll_check
-                known = [c for c in self.case.clues if c.id in current.discovered_clues and current.clue_status[c.id].value != "destroyed"]
+                known = [c for c in all_clues(current, self.case) if c.id in current.discovered_clues and current.clue_status[c.id].value != "destroyed"]
                 if not known:
                     message = "目前沒有可供分析的正式案件線索。"
                     details = []
@@ -760,7 +761,7 @@ class GameEngine:
         if not thoughts: return TurnResult(state=state,outcome="rejected",player_message="請輸入推論，或直接結束夜晚。")
         if inspect_player_input(PlayerAction(action="analyze",text=thoughts)):
             return TurnResult(state=state,outcome="rejected",player_message="請輸入遊戲內的案件推論。")
-        facts=[{"id":c.id,"description":c.description,"status":"持有" if c.id in state.inventory else "已知但未持有"} for c in self.case.clues if c.id in state.discovered_clues]
+        facts=[{"id":c.id,"description":c.description,"status":"持有" if c.id in state.inventory else "已知但未持有"} for c in all_clues(state, self.case) if c.id in state.discovered_clues]
         summary=self.narrator.review_night(state,thoughts,facts)
         review={"thoughts":thoughts,"known_facts":facts,"held_items":list(state.inventory),"feedback":summary}
         state.nightly_reviews[key]=review
@@ -842,7 +843,7 @@ class GameEngine:
         if reasoning is not None:
             if not reasoning.strip(): return TurnResult(state=state,outcome="clarify",player_message="請說明你的推理：身分、手法及舊案關聯，並引用已知證據。")
             review=self.narrator.review_case(state,self.case,suspect,reasoning)
-            known={c.id:c for c in self.case.clues if c.id in state.discovered_clues and state.clue_status[c.id].value in {"revealed","carried"}}
+            known={c.id:c for c in all_clues(state, self.case) if c.id in state.discovered_clues and state.clue_status[c.id].value in {"revealed","carried"}}
             categories={known[i].proves for i in review.evidence_ids if i in known}
             if not review.supported or any(i not in known for i in review.evidence_ids) or not set(self.case.conviction_points)<=categories:
                 return TurnResult(state=state,outcome="clarify",player_message="推理尚需補充："+review.feedback)
@@ -852,7 +853,7 @@ class GameEngine:
         labels = {"identity": "身分", "method": "手法", "link_past_case": "與舊案的關聯"}
         lines = ["**案件還原完成。** 目前證據支持你的指認；這份推理尚未對兇手或外界公開。"]
         for point in self.case.conviction_points:
-            descriptions = [c.description for c in self.case.clues if c.proves == point and c.id in state.discovered_clues and state.clue_status[c.id].value in {"revealed", "carried"}]
+            descriptions = [c.description for c in all_clues(state, self.case) if c.proves == point and c.id in state.discovered_clues and state.clue_status[c.id].value in {"revealed", "carried"}]
             lines.append(f"**{labels.get(point, point)}：** " + "；".join(descriptions))
         lines.append("接下來，優先保全證據並設法脫身。線人仍可能是你與外界聯繫的途徑；請依已勘察的通道、可用通信設備及目前局勢尋找機會。")
         message = "\n\n".join(lines)

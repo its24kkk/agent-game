@@ -15,7 +15,7 @@ import gradio as gr
 
 from core.bootstrap import build_engine
 from core.ordinary_objects import all_items
-from core.rules import available_actions, evidence_requirements_met
+from core.rules import all_clues, available_actions, evidence_requirements_met
 from core.intent import ACTION_NAMES, ROOM_NAMES, PendingIntent, IntentDraft, IntentStep, digest, preview_intent, execute_intent, estimated_costs
 from core.schema import GameState, PlayerAction, GameStatus, BASE_SKILLS, SKILL_LABELS, HEIGHT_BANDS, PlayerProfile
 
@@ -33,7 +33,7 @@ def _clock_label(state: GameState) -> str:
 
 def inventory_display(state):
     names = {i.id:i.name for i in all_items(state, engine.case)}
-    names.update({c.id:c.description for c in engine.case.clues})
+    names.update({c.id:c.description for c in all_clues(state, engine.case)})
     locations = {"hand":"手上","bag":"背包","pocket":"口袋","concealed":"身上隱蔽處"}
     return "、".join(f"{names.get(i,i)}（{locations.get(state.carried_storage.get(i,'hand'),'手上')}）" for i in state.inventory) or "空"
 
@@ -59,7 +59,7 @@ def render(state_data):
     if state.player_profile:
         lines.insert(1, f"**{state.player_profile.name}｜秘密偵探｜{state.player_profile.height_min}–{state.player_profile.height_max} cm**")
     visible_clues = [
-        clue for clue in engine.case.clues
+        clue for clue in all_clues(state, engine.case)
         if clue.id in state.discovered_clues and state.clue_status[clue.id].value != "destroyed"
     ]
     if engine._is_dialogue_followup(state):
@@ -401,11 +401,11 @@ def panel_data(data):
     person=("**沈遠在場。**\n\n"+state.observed_actor.get("impression","尚未觀察神情。")) if state.player_room==state.killer_room else "目前不在場（你可見的區域）。"
     env+="\n\n"+("**沈遠在場。**" if state.player_room==state.killer_room else "目前未見沈遠。")
     if items: env=env.replace("**已發現物品**","**🟠 已發現物品**")
-    local_clues=[c for c in engine.case.clues if c.id in state.discovered_clues and c.room==state.player_room and c.id not in state.inventory]
+    local_clues=[c for c in all_clues(state, engine.case) if c.id in state.discovered_clues and c.room==state.player_room and c.id not in state.inventory]
     if local_clues: env+="\n\n**🟠 此處已知案件線索**\n"+"\n".join(f"- {c.description}" for c in local_clues)
     if state.player_room==state.killer_room and state.social_proximity!="separate":
         person+="\n\n你目前"+("與沈遠有肢體接觸。" if state.social_proximity=="contact" else "靠近沈遠。")
-    evidence=[c for c in engine.case.clues if c.id in state.discovered_clues]
+    evidence=[c for c in all_clues(state, engine.case) if c.id in state.discovered_clues]
     labels = {"destroyed": "已銷毀", "carried": "已持有", "revealed": "已知、未持有", "hidden": "記憶線索"}
     clues=f"**已知案件線索：{len(evidence)}**\n\n"+"\n\n".join(f"- {c.description}（{labels.get(state.clue_status[c.id].value, '已知')}）" for c in evidence)
     if state.discovered_items:
@@ -530,7 +530,7 @@ GAME_JS = """() => {
 def optional_hint(state_data):
     if not state_data: return "請先建立角色。"
     state = GameState.model_validate(state_data)
-    known = [c for c in engine.case.clues if c.id in state.discovered_clues and state.clue_status[c.id].value != "destroyed"]
+    known = [c for c in all_clues(state, engine.case) if c.id in state.discovered_clues and state.clue_status[c.id].value != "destroyed"]
     if not known: return "目前尚未取得正式案件線索。只根據目前已知資訊，還無法建立證據鏈。"
     labels = {"identity":"身分", "method":"手法", "link_past_case":"舊案關聯"}
     return "你目前掌握的證據涉及：" + "、".join(dict.fromkeys(labels.get(c.proves,c.proves) for c in known)) + "。這些是已知證據的分類，尚未確認其他推論。"

@@ -51,7 +51,8 @@ class NarratorAgent:
     def review_case(self,state,case,suspect,reasoning):
         import json
         from core.schema import ReconstructionReview
-        known=[{"id":c.id,"description":c.description,"category":c.proves} for c in case.clues if c.id in state.discovered_clues and state.clue_status[c.id].value in {"revealed","carried"}]
+        from core.rules import all_clues
+        known=[{"id":c.id,"description":c.description,"category":c.proves} for c in all_clues(state, case) if c.id in state.discovered_clues and state.clue_status[c.id].value in {"revealed","carried"}]
         def fallback():
             refs=[c["id"] for c in known if c["id"].lower() in reasoning.lower() or c["description"] in reasoning]
             return ReconstructionReview(supported=set(c["category"] for c in known if c["id"] in refs)>=set(case.conviction_points),

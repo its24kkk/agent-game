@@ -4,7 +4,7 @@ from .ordinary_objects import all_items
 from typing import Any
 
 from .schema import CaseData, GameState, MemoryEntry
-from .rules import SOCIAL_RELEASE_HINT_SCORE, calculate_story_pressure, kill_gate_open, relationship_quadrant, social_release_score
+from .rules import SOCIAL_RELEASE_HINT_SCORE, all_clues, calculate_story_pressure, kill_gate_open, relationship_quadrant, social_release_score
 
 
 def select_memories_for_view(
@@ -150,7 +150,7 @@ def killer_view(state: GameState, case: CaseData, persona: dict[str, Any], trigg
 
 def narrator_view(state: GameState, case: CaseData, action_result: dict[str, Any]) -> dict[str, Any]:
     revealed = []
-    for clue in case.clues:
+    for clue in all_clues(state, case):
         if clue.id in state.discovered_clues and state.clue_status.get(clue.id, "hidden") != "destroyed":
             revealed.append({"id": clue.id, "description": clue.description})
     public_events = [
@@ -187,6 +187,6 @@ def evaluator_view(state: GameState, case: CaseData) -> dict[str, Any]:
     return {
         "state": state.model_dump(mode="json"),
         "truth": case.truth.model_dump(mode="json"),
-        "all_clues": [c.model_dump(mode="json") for c in case.clues],
+        "all_clues": [c.model_dump(mode="json") for c in all_clues(state, case)],
         "all_items": [i.model_dump(mode="json") for i in all_items(state, case)],
     }

@@ -11,7 +11,7 @@ from pydantic import Field
 
 from .input_guard import inspect_player_input
 from .exploration import lookup_target, known_map, accessible_item
-from .rules import _find_interactable, _find_item_or_clue, _normalize, _room_from_text, available_actions, major_action_cost
+from .rules import _find_interactable, _find_item_or_clue, _normalize, _room_from_text, all_clues, available_actions, major_action_cost
 from .schema import GameState, GameStatus, PlayerAction, StrictModel, TurnResult
 
 if TYPE_CHECKING:
@@ -85,7 +85,7 @@ def intent_view(state: GameState, engine: GameEngine) -> dict:
         'adjacent_doors': {r: state.door_locked.get(r, False) for r in known_rooms if r != state.player_room},
         'actor': engine.persona.display_name if state.killer_room == state.player_room else None,
         'items': [{'id': x.id, 'name': x.name} for x in all_items(state, case) if x.id in state.inventory or (x.id in state.discovered_items and state.item_locations.get(x.id) == state.player_room)],
-        'clues': [{'id': x.id, 'description': x.description} for x in case.clues if x.id in state.discovered_clues and state.clue_status[x.id].value != 'destroyed'],
+        'clues': [{'id': x.id, 'description': x.description} for x in all_clues(state, case) if x.id in state.discovered_clues and state.clue_status[x.id].value != 'destroyed'],
         'interactables': [{'id': x.id, 'name': x.name} for x in case.interactables if x.room == state.player_room],
         'suggested_actions': available_actions(state, case),
         'day': state.day, 'slot': state.slot.value, 'remaining_actions': max(0, engine.max_actions_per_slot - state.actions_in_slot),

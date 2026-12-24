@@ -41,9 +41,11 @@ STAT_RANGES = {name: (0, 100) for name in RELATIONSHIP_LIMITS}
 
 
 def relationship_quadrant(state: GameState) -> str:
-    """2x2 otome-thriller quadrant aligned with arbiter high-suspicion wake-up (55)."""
+    """2x2 otome-thriller quadrant aligned with arbiter high-suspicion wake-up (55)
+    and initial affection (30): high_affection requires >=50 so casual politeness
+    or provoke runs never accidentally enter obsessive_tension."""
     high_suspicion = state.suspicion >= 55
-    high_affection = state.affection >= 40
+    high_affection = state.affection >= 50
     if high_affection and high_suspicion:
         return "obsessive_tension"
     if high_affection:

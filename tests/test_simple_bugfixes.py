@@ -776,3 +776,45 @@ def test_concurrent_submit_action_serialized_per_game_id(tmp_path):
         t.join()
     assert len(results) == 2
     assert max_overlap == 1  # strictly serialized by per-game_id lock
+
+
+def test_offscreen_deny_destroy_no_player_leak_and_dynamic_clue_views_and_quadrant(tmp_path):
+    from core.intent import intent_view
+    from core.rules import relationship_quadrant
+    from core.schema import ArbiterDecision, ClueStatus, KillerToolCall
+    from core.visibility import narrator_view
+
+    engine = build_engine(runs_dir=tmp_path)
+    # 1. Offscreen deny_destroy must NEVER leak to player events or conversation_history.
+    state = engine.new_game(seed=28)
+    state.player_room = "cell"
+    state.killer_room = "kitchen"
+    state.clue_status["C05"] = ClueStatus.REVEALED
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=False, override_action="deny_destroy", override_narration="沈遠停住了銷毀的手。", reason="動機不足。",
+    )
+    engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(thought="要不要處理採購單。", actions=[KillerToolCall(tool="destroy_evidence", args={"clue_id": "C05"})]),
+        None,
+    )
+    pivots = [e for e in state.events if e.event_type == "arbiter_narration_pivot"]
+    assert pivots and pivots[-1].visible_to_player is False and pivots[-1].visible_to_killer is True
+    assert not any("[行動轉折]" in t.get("text", "") for t in state.conversation_history)
+
+    # 2. Dynamic forensic trace T_C05 is surfaced in narrator_view, intent_view, and survives JSON reload.
+    state.exposed_clues_to_killer.append("C05")
+    engine._finish_slot(state)
+    state.clue_status["T_C05"] = ClueStatus.REVEALED
+    state.discovered_clues.append("T_C05")
+    reloaded = type(state).model_validate_json(state.model_dump_json())
+    assert "T_C05" in reloaded.dynamic_clues
+    assert any(c["id"] == "T_C05" for c in narrator_view(reloaded, engine.case, {"action": "search", "revealed_clues": ["T_C05"]})["revealed_clues"])
+    assert any(c["id"] == "T_C05" for c in intent_view(reloaded, engine)["clues"])
+
+    # 3. Quadrant high-affection threshold (>=50) does not falsely trigger obsessive_tension at initial 30..45.
+    state.affection = 42
+    state.suspicion = 65
+    assert relationship_quadrant(state) == "hostile_threat"
+    state.affection = 52
+    assert relationship_quadrant(state) == "obsessive_tension"
