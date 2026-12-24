@@ -231,7 +231,17 @@ class WorldProposal(StrictModel):
 
 class ArbiterDecision(StrictModel):
     approved: bool = True
-    override_action: Literal["none", "warn_conflict", "attempt_kill", "grant_exit", "deny_exit"] = "none"
+    override_action: Literal[
+        "none",
+        "warn_conflict",
+        "attempt_kill",
+        "grant_exit",
+        "deny_exit",
+        "deny_destroy",
+    ] = "none"
+    consistency_check: Literal["coherent", "hesitant", "contradictory"] = "coherent"
+    confidence: Literal["low", "medium", "high"] = "medium"
+    suggested_stat_adjustments: list[StatProposal] = Field(default_factory=list)
     reason: str = Field(default="", max_length=300)
 
 

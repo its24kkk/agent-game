@@ -1616,6 +1616,8 @@ def apply_killer_output(
                 reason = "證據不在目前房間，不能隔空銷毀。"
             elif state.clue_status.get(clue_id) in {ClueStatus.CARRIED, ClueStatus.DESTROYED}:
                 reason = "線索已被主角帶走或已被銷毀。"
+            elif arbiter_decision is not None and (not arbiter_decision.approved or arbiter_decision.override_action == "deny_destroy"):
+                reason = f"規則裁判 AI 駁回銷毀證據：{arbiter_decision.reason or '目前缺乏合理銷毀動機。'}"
             else:
                 state.clue_status[clue_id] = ClueStatus.DESTROYED
                 state.destroy_count_by_day[day_key] = used + 1
@@ -1783,15 +1785,53 @@ def apply_killer_output(
         _event(state, "killer", "world_proposal_accepted", proposal.reason or f"{persona.display_name}改變了局勢：{proposal.flag}",
                player=same_room, killer=True, details={"flag": proposal.flag, "value": proposal.value})
 
-    if (social_action and "escort" in dialogue_tones and same_room
-            and not state.world_flags.get("killer_offered_exit")
-            and state.cognition_stage != CognitionStage.EXPOSED
-            and state.suspicion < 40
-            and social_release_score(state) >= SOCIAL_RELEASE_FALLBACK_SCORE):
+    if (
+        arbiter_decision is not None
+        and arbiter_decision.override_action == "grant_exit"
+        and same_room
+        and not state.world_flags.get("killer_offered_exit")
+        and state.cognition_stage != CognitionStage.EXPOSED
+    ):
+        state.world_flags["killer_offered_exit"] = True
+        _event(
+            state, "killer", "world_proposal_accepted",
+            f"{persona.display_name}權衡利弊後，決定暫時安排你離開。（裁判：{arbiter_decision.reason or '放行合理'}）",
+            player=True, killer=True, details={"flag": "killer_offered_exit", "value": True, "source": "gm_arbiter"},
+        )
+    elif (
+        arbiter_decision is None
+        and social_action and "escort" in dialogue_tones and same_room
+        and not state.world_flags.get("killer_offered_exit")
+        and state.cognition_stage != CognitionStage.EXPOSED
+        and state.suspicion < 40
+        and social_release_score(state) >= SOCIAL_RELEASE_FALLBACK_SCORE
+    ):
         state.world_flags["killer_offered_exit"] = True
         _event(state, "killer", "world_proposal_accepted",
                f"{persona.display_name}判斷暫時放你離開更符合維持局勢的利益。",
                player=True, killer=True, details={"flag": "killer_offered_exit", "value": True})
+
+    # Optional small arbiter stat adjustments (clamped to -3..+3) for strong
+    # unspoken emotional shifts visible in killer_output.thought.
+    if arbiter_decision is not None and arbiter_decision.suggested_stat_adjustments:
+        for adj in arbiter_decision.suggested_stat_adjustments[:2]:
+            if adj.stat in applied_by_axis or adj.stat not in STAT_RANGES:
+                continue
+            delta = max(-3, min(3, adj.delta))
+            if delta == 0:
+                continue
+            low, high = STAT_RANGES[adj.stat]
+            cur = getattr(state, adj.stat)
+            new_val = max(low, min(high, cur + delta))
+            setattr(state, adj.stat, new_val)
+            if new_val != cur:
+                applied_by_axis[adj.stat] = True
+                state.relationship_history.append({
+                    "day": state.day, "slot": state.slot.value, "axis": adj.stat,
+                    "delta": new_val - cur, "reason": f"裁判微調：{adj.reason}",
+                    "trigger": "gm_arbiter",
+                })
+                state.relationship_history = state.relationship_history[-100:]
 
     _update_cognition(state)
     if state.cognition_stage == CognitionStage.EXPOSED and state.world_flags.get("killer_offered_exit"):

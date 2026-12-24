@@ -469,3 +469,44 @@ def test_gm_arbiter_reviews_exit_offer_and_high_tension_conflict(tmp_path):
     )
     assert state2.status == GameStatus.DEAD
     assert state2.ending_reason == "killer_attempted_kill"
+    assert any(e.event_type == "gm_arbiter_ruling" and not e.visible_to_player for e in state2.events)
+
+
+def test_gm_arbiter_release_opportunity_deny_destroy_and_stat_nudge(tmp_path):
+    from core.schema import ArbiterDecision, ClueStatus, KillerToolCall
+    engine = build_engine(runs_dir=tmp_path)
+
+    # 1. evaluate_release_opportunity can grant exit + apply bounded stat adjustment.
+    state = engine.new_game(seed=18)
+    state.player_room = state.killer_room = "hall"
+    state.trust, state.respect, state.affection = 30, 28, 34  # release score >= 55
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=True,
+        override_action="grant_exit",
+        consistency_check="hesitant",
+        confidence="high",
+        suggested_stat_adjustments=[StatProposal(stat="trust", delta=5, reason="內心已鬆動")],  # clamped to +3
+        reason="內心已傾向放行以維持掩護。",
+    )
+    engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(thought="讓她離開或許更安全。", speech="……好吧。"),
+        PlayerAction(action="talk", text="你願意帶我離開這裡嗎？"),
+    )
+    assert state.world_flags.get("killer_offered_exit") is True
+    assert state.trust == 33  # clamped from +5 to +3
+
+    # 2. review_evidence_destruction can deny unjustified destruction.
+    state2 = engine.new_game(seed=19)
+    state2.killer_room = "kitchen"
+    state2.clue_status["C05"] = ClueStatus.REVEALED
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=False, override_action="deny_destroy", consistency_check="contradictory", reason="無風險跡象卻突兀毀證。"
+    )
+    rejected = engine._apply_killer_with_arbiter(
+        state2,
+        KillerOutput(thought="沒什麼異常。", actions=[KillerToolCall(tool="destroy_evidence", args={"clue_id": "C05"})]),
+        None,
+    )
+    assert state2.clue_status["C05"] == ClueStatus.REVEALED
+    assert any("駁回銷毀證據" in r.get("reason", "") for r in rejected)

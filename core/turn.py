@@ -6,7 +6,18 @@ from threading import RLock
 from agents.arbiter import ArbiterAgent
 from agents.killer_stub import KillerAgent
 from agents.narrator import NarratorAgent
-from .rules import apply_killer_output, finalize_accusation, initial_state, resolve_player_action, evidence_requirements_met, major_action_cost, kill_gate_open
+from .rules import (
+    SOCIAL_RELEASE_HINT_SCORE,
+    _dialogue_tones,
+    apply_killer_output,
+    evidence_requirements_met,
+    finalize_accusation,
+    initial_state,
+    kill_gate_open,
+    major_action_cost,
+    resolve_player_action,
+    social_release_score,
+)
 from .input_guard import inspect_player_input
 from .exploration import known_map
 from .schema import CaseData, CognitionStage, GameEvent, GameState, GameStatus, Persona, PlayerAction, Slot, TurnResult, PhoneConversation
@@ -863,6 +874,7 @@ class GameEngine:
         """Invoke the GM Rule Arbiter only at high-stakes pivotal moments."""
         has_kill = any(a.tool == "attempt_kill" for a in output.actions)
         has_exit = any(w.flag == "killer_offered_exit" and w.value for w in output.world_proposals)
+        has_destroy = any(a.tool == "destroy_evidence" for a in output.actions)
         same_room = state.killer_room == state.player_room
         # Preview projected suspicion so high-tension checks trigger on the turn crossing the gate.
         proj_susp = state.suspicion + sum(p.delta for p in output.stat_proposals if p.stat == "suspicion")
@@ -875,13 +887,40 @@ class GameEngine:
             and not has_kill
             and (output.dialogue_assessment in {"threatening", "accusatory"} or proj_susp >= 75)
         )
-        decision = None
+        spoken = (player_action.speech or player_action.text or "") if player_action and player_action.action in {"talk", "social"} else ""
+        release_opportunity = (
+            state.status == GameStatus.ONGOING
+            and same_room
+            and not has_exit
+            and not state.world_flags.get("killer_offered_exit")
+            and not exposed_or_crossing
+            and "escort" in _dialogue_tones(spoken)
+            and social_release_score(state) >= SOCIAL_RELEASE_HINT_SCORE
+        )
+        trigger_reason = None
         if has_kill:
-            decision = self.arbiter.adjudicate(state, self.case, self.persona, output, "review_kill_attempt", player_action)
+            trigger_reason = "review_kill_attempt"
         elif has_exit:
-            decision = self.arbiter.adjudicate(state, self.case, self.persona, output, "review_exit_offer", player_action)
+            trigger_reason = "review_exit_offer"
         elif high_tension:
-            decision = self.arbiter.adjudicate(state, self.case, self.persona, output, "evaluate_high_tension", player_action)
+            trigger_reason = "evaluate_high_tension"
+        elif release_opportunity:
+            trigger_reason = "evaluate_release_opportunity"
+        elif has_destroy:
+            trigger_reason = "review_evidence_destruction"
+
+        decision = None
+        if trigger_reason is not None:
+            decision = self.arbiter.adjudicate(state, self.case, self.persona, output, trigger_reason, player_action)
+            self._record(
+                state,
+                "system",
+                "gm_arbiter_ruling",
+                f"規則裁判（{trigger_reason}）：approved={decision.approved}, override={decision.override_action} — {decision.reason}",
+                player=False,
+                killer=False,
+                details={"trigger_reason": trigger_reason, **decision.model_dump(mode="json")},
+            )
         return apply_killer_output(state, self.case, self.persona, output, player_action, arbiter_decision=decision)
 
     @staticmethod

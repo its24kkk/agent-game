@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 from .llm import LLMGateway
-from core.rules import calculate_story_pressure, kill_gate_open
+from core.rules import SOCIAL_RELEASE_FALLBACK_SCORE, calculate_story_pressure, kill_gate_open, social_release_score
 from core.schema import (
     ArbiterDecision,
     CaseData,
@@ -16,15 +16,22 @@ from core.schema import (
     PlayerAction,
 )
 
-ArbiterTrigger = Literal["review_exit_offer", "review_kill_attempt", "evaluate_high_tension"]
+ArbiterTrigger = Literal[
+    "review_exit_offer",
+    "evaluate_release_opportunity",
+    "review_kill_attempt",
+    "evaluate_high_tension",
+    "review_evidence_destruction",
+]
 
 
 class ArbiterAgent:
     """Event-driven GM Rule Arbiter for high-stakes NPC decisions.
 
-    Invoked only at pivotal moments (exit offers, kill attempts, or high-tension
-    exposed standoffs), never on routine turns. Evaluates whether the killer's
-    internal thought, stats, and memories coherently justify the decision.
+    Invoked only at pivotal moments (exit offers, release opportunities, kill
+    attempts, high-tension standoffs, or evidence destruction), never on routine
+    turns. Evaluates whether the killer's internal thought, stats, and memories
+    coherently justify the decision.
     """
 
     def __init__(self, gateway: LLMGateway) -> None:
@@ -55,10 +62,12 @@ class ArbiterAgent:
                 "dialogue_assessment": killer_output.dialogue_assessment,
                 "actions": [a.model_dump(mode="json") for a in killer_output.actions],
                 "world_proposals": [w.model_dump(mode="json") for w in killer_output.world_proposals],
+                "stat_proposals": [p.model_dump(mode="json") for p in killer_output.stat_proposals],
             },
             "state": {
                 "day": state.day,
                 "slot": state.slot.value,
+                "difficulty": state.difficulty,
                 "same_room": state.killer_room == state.player_room,
                 "affection": state.affection,
                 "trust": state.trust,
@@ -66,9 +75,15 @@ class ArbiterAgent:
                 "fear": state.fear,
                 "vigilance": state.vigilance,
                 "suspicion": state.suspicion,
+                "social_release_score": round(social_release_score(state), 1),
                 "cognition_stage": state.cognition_stage.value,
                 "story_pressure": calculate_story_pressure(state),
                 "conflict_warning_count": state.conflict_warning_count,
+                "has_broken_promise": any(
+                    m.kind == "promise" and m.actor == "player" and m.status == "broken"
+                    for m in state.structured_memories
+                ),
+                "exposed_lies_count": sum(1 for m in state.structured_memories if m.status == "exposed"),
             },
             "structured_memories": [
                 m.model_dump(mode="json")
@@ -94,28 +109,64 @@ class ArbiterAgent:
         killer_output: KillerOutput,
         trigger_reason: ArbiterTrigger,
     ) -> ArbiterDecision:
+        has_broken_promise = any(
+            m.kind == "promise" and m.actor == "player" and m.status == "broken"
+            for m in state.structured_memories
+        )
+
         if trigger_reason == "review_exit_offer":
             if state.cognition_stage == CognitionStage.EXPOSED or state.suspicion >= 60:
                 return ArbiterDecision(
                     approved=False,
                     override_action="deny_exit",
+                    consistency_check="contradictory",
+                    confidence="high",
                     reason="身份已暴露或懷疑過高，直接放行不合人設邏輯。",
                 )
-            return ArbiterDecision(approved=True, override_action="none", reason="當前局勢下放行提議合理。")
+            if has_broken_promise and state.trust < 35:
+                return ArbiterDecision(
+                    approved=False,
+                    override_action="deny_exit",
+                    consistency_check="contradictory",
+                    confidence="medium",
+                    reason="玩家此前已違約且信任未修復，不宜直接放行。",
+                )
+            return ArbiterDecision(approved=True, override_action="none", consistency_check="coherent", confidence="high", reason="當前局勢下放行提議合理。")
+
+        if trigger_reason == "evaluate_release_opportunity":
+            if (
+                not has_broken_promise
+                and state.cognition_stage != CognitionStage.EXPOSED
+                and state.suspicion < 40
+                and social_release_score(state) >= SOCIAL_RELEASE_FALLBACK_SCORE
+            ):
+                return ArbiterDecision(
+                    approved=True,
+                    override_action="grant_exit",
+                    consistency_check="hesitant",
+                    confidence="medium",
+                    reason="關係與信任已充分建立，暫時放行符合維持掩護的利益。",
+                )
+            return ArbiterDecision(approved=True, override_action="none", consistency_check="coherent", confidence="medium", reason="條件尚未完全成熟，繼續周旋。")
 
         if trigger_reason == "review_kill_attempt":
             if state.cognition_stage == CognitionStage.EXPOSED and kill_gate_open(state, persona):
-                return ArbiterDecision(approved=True, override_action="none", reason="已達直接衝突門檻，裁決允許。")
+                return ArbiterDecision(approved=True, override_action="none", consistency_check="coherent", confidence="high", reason="已達直接衝突門檻，裁決允許。")
             return ArbiterDecision(
                 approved=False,
                 override_action="warn_conflict",
+                consistency_check="contradictory",
+                confidence="high",
                 reason="尚未達到直接衝突條件，降級為嚴厲警告。",
             )
+
+        if trigger_reason == "review_evidence_destruction":
+            return ArbiterDecision(approved=True, override_action="none", consistency_check="coherent", confidence="medium", reason="依當日風險與計畫允許處置可銷毀證物。")
 
         # evaluate_high_tension
         hostile = killer_output.dialogue_assessment in {"threatening", "accusatory"} or state.suspicion >= 90
         if not hostile:
-            return ArbiterDecision(approved=True, override_action="none", reason="尚未進一步激化，繼續周旋。")
+            return ArbiterDecision(approved=True, override_action="none", consistency_check="coherent", confidence="medium", reason="尚未進一步激化，繼續周旋。")
         if state.conflict_warning_count == 0:
-            return ArbiterDecision(approved=True, override_action="warn_conflict", reason="高壓臨界，先發出明確衝突警告。")
-        return ArbiterDecision(approved=True, override_action="attempt_kill", reason="警告後仍持續逼迫，裁決爆發直接衝突。")
+            return ArbiterDecision(approved=True, override_action="warn_conflict", consistency_check="hesitant", confidence="high", reason="高壓臨界，先發出明確衝突警告。")
+        return ArbiterDecision(approved=True, override_action="attempt_kill", consistency_check="hesitant", confidence="high", reason="警告後仍持續逼迫，裁決爆發直接衝突。")
