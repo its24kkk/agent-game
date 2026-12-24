@@ -9,7 +9,15 @@ sys.path.insert(0, str(ROOT))
 
 from core.bootstrap import build_engine  # noqa: E402
 from core.schema import GameStatus  # noqa: E402
-from eval.players import social_negotiation_script, flatterer_script, key_route_script, offscreen_autonomy_script  # noqa: E402
+from eval.players import (  # noqa: E402
+    flatterer_script,
+    key_route_script,
+    offscreen_autonomy_script,
+    run_adaptive_key_route,
+    run_adaptive_provoke_route,
+    run_adaptive_social_route,
+    social_negotiation_script,
+)
 
 
 def run_script(engine, script, seed: int, accused: str | None = None):
@@ -28,7 +36,8 @@ def run_script(engine, script, seed: int, accused: str | None = None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=5)
-    parser.add_argument("--mode", choices=["all", "key", "social", "flatterer", "offscreen"], default="all")
+    parser.add_argument("--mode", choices=["all", "key", "social", "flatterer", "offscreen", "provoke"], default="all")
+    parser.add_argument("--adaptive", action="store_true", help="使用狀態感知型動態玩家腳本（適合真實 API 測試）")
     parser.add_argument("--ablation", action="store_true", help="同時跑 memory/planning 關閉的消融組")
     parser.add_argument("--runs-dir", type=Path, default=Path("runs_eval"), help="批次評估日誌目錄，與真人遊玩 runs/ 分開")
     args = parser.parse_args()
@@ -39,7 +48,15 @@ def main():
         "flatterer": flatterer_script,
         "offscreen": offscreen_autonomy_script,
     }
-    selected = list(modes) if args.mode == "all" else [args.mode]
+    adaptive_runners = {
+        "key": run_adaptive_key_route,
+        "social": run_adaptive_social_route,
+        "provoke": run_adaptive_provoke_route,
+    }
+    if args.mode == "all":
+        selected = list(adaptive_runners) if args.adaptive else list(modes)
+    else:
+        selected = [args.mode]
     results = []
     runs_dir = args.runs_dir if args.runs_dir.is_absolute() else ROOT / args.runs_dir
     runs_dir.mkdir(parents=True, exist_ok=True)
@@ -50,7 +67,12 @@ def main():
         for mode in selected:
             for i in range(args.runs):
                 engine = build_engine(config_override=override, runs_dir=runs_dir)
-                state = run_script(engine, modes[mode](), seed=1000 + i)
+                if args.adaptive and mode in adaptive_runners:
+                    state = adaptive_runners[mode](engine, seed=1000 + i)
+                elif mode in modes:
+                    state = run_script(engine, modes[mode](), seed=1000 + i)
+                else:
+                    state = adaptive_runners[mode](engine, seed=1000 + i)
                 offscreen = sum(1 for event in state.events if event.event_type == "offscreen_destroy_evidence")
                 results.append((group_name, mode, state.game_id, state.status.value, state.total_actions,
                                 state.elapsed_minutes, state.ending_reason, offscreen,

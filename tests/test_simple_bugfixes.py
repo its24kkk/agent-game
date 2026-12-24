@@ -176,3 +176,114 @@ def test_kill_gate_opens_when_exposed_and_suspicion_climbing(tmp_path):
     assert not kill_gate_open(state, engine.persona)
     state.suspicion = 76  # below old 90 threshold, reachable in API play
     assert kill_gate_open(state, engine.persona)
+
+
+def test_suspects_are_not_deceased_victims(tmp_path):
+    engine = build_engine(runs_dir=tmp_path)
+    victims = {case.get("victim") for case in engine.case.truth.past_cases}
+    assert engine.case.suspects
+    assert not (set(engine.case.suspects) & victims)
+
+
+def test_death_escalation_warns_then_executes_and_respects_defense(tmp_path):
+    from core.schema import CognitionStage
+    engine = build_engine(runs_dir=tmp_path)
+    # Without defense item: warning first, then DEAD on sustained provocation.
+    state = engine.new_game(seed=10)
+    state.player_room = state.killer_room = "hall"
+    state.cognition_stage = CognitionStage.EXPOSED
+    state.suspicion = 78
+    threat = PlayerAction(action="talk", text="你就是凶手，我要报警抓你。", approach="threat")
+    apply_killer_output(state, engine.case, engine.persona, KillerOutput(speech="住口。"), threat)
+    assert state.status == GameStatus.ONGOING
+    assert state.conflict_warning_count == 1
+    assert any(e.event_type == "conflict_warning" for e in state.events)
+
+    apply_killer_output(state, engine.case, engine.persona, KillerOutput(speech="别逼我。"), threat)
+    assert state.status == GameStatus.DEAD
+    assert state.ending_reason == "killer_attempted_kill"
+
+    # With defense item (I_PIN): second escalation grants escape_chance instead of instant death.
+    state2 = engine.new_game(seed=11)
+    state2.player_room = state2.killer_room = "hall"
+    state2.cognition_stage = CognitionStage.EXPOSED
+    state2.suspicion = 80
+    state2.inventory.append("I_PIN")
+    apply_killer_output(state2, engine.case, engine.persona, KillerOutput(speech="住口。"), threat)
+    apply_killer_output(state2, engine.case, engine.persona, KillerOutput(speech="别逼我。"), threat)
+    assert state2.status == GameStatus.ONGOING
+    assert state2.escape_chance is True
+    assert "I_PIN" not in state2.inventory
+
+
+def test_llm_provider_tolerates_malformed_proxy_env(monkeypatch):
+    from agents.llm import LLMConfig, OpenAICompatibleProvider
+    monkeypatch.setenv("NO_PROXY", "bad:port:1]")
+    cfg = LLMConfig({"provider": "openai_compatible", "model": "test"})
+    provider = OpenAICompatibleProvider(cfg)
+    assert provider.client is not None
+
+
+def test_llm_gateway_budget_downgrade_and_circuit_breaker():
+    from agents.llm import LLMConfig, LLMGateway
+    from core.schema import NarratorOutput
+
+    cfg = LLMConfig({
+        "provider": "openai_compatible",
+        "model": "test",
+        "max_retries": 0,
+        "budget": {
+            "soft_token_limit_per_game": 100,
+            "hard_token_limit_per_game": 200,
+            "max_consecutive_failures": 2,
+            "circuit_cooldown_seconds": 60,
+        },
+    })
+    gateway = LLMGateway(cfg)
+    calls = []
+
+    class FakeProvider:
+        def generate(self, system_prompt, user_prompt, schema):
+            calls.append(len(calls) + 1)
+            return {"text": "api", "clue_ids": []}, {"total_tokens": 120, "provider": "openai_compatible", "model": "test"}
+
+    gateway.provider = FakeProvider()
+    out1 = gateway.generate_json(NarratorOutput, "s", "u", lambda: NarratorOutput(text="stub"), game_id="g1", call_type="killer_act")
+    assert out1.text == "api"
+    # Soft limit reached (120 >= 100): narrator downgrades to stub, killer_act still calls provider.
+    out2 = gateway.generate_json(NarratorOutput, "s", "u", lambda: NarratorOutput(text="stub"), game_id="g1", call_type="narrator")
+    assert out2.text == "stub"
+    assert len(calls) == 1
+    out3 = gateway.generate_json(NarratorOutput, "s", "u", lambda: NarratorOutput(text="stub"), game_id="g1", call_type="killer_act")
+    assert out3.text == "api"
+    assert len(calls) == 2
+    # Hard limit reached (240 >= 200): even killer_act downgrades to stub.
+    out4 = gateway.generate_json(NarratorOutput, "s", "u", lambda: NarratorOutput(text="stub"), game_id="g1", call_type="killer_act")
+    assert out4.text == "stub"
+    assert len(calls) == 2
+
+    # Circuit breaker: 2 consecutive failures open circuit so 3rd call skips provider.
+    fail_calls = []
+
+    class FailingProvider:
+        def generate(self, system_prompt, user_prompt, schema):
+            fail_calls.append(1)
+            raise RuntimeError("timeout")
+
+    gateway.provider = FailingProvider()
+    gateway.generate_json(NarratorOutput, "s", "u", lambda: NarratorOutput(text="stub"), game_id="g2", call_type="killer_act")
+    gateway.generate_json(NarratorOutput, "s", "u", lambda: NarratorOutput(text="stub"), game_id="g2", call_type="killer_act")
+    gateway.generate_json(NarratorOutput, "s", "u", lambda: NarratorOutput(text="stub"), game_id="g2", call_type="killer_act")
+    assert len(fail_calls) == 2
+
+
+def test_adaptive_eval_runners_complete_cleanly(tmp_path):
+    from eval.players import run_adaptive_key_route, run_adaptive_provoke_route, run_adaptive_social_route
+    engine = build_engine(runs_dir=tmp_path)
+    key_state = run_adaptive_key_route(engine, seed=1001)
+    assert key_state.status == GameStatus.ESCAPED
+    assert key_state.ending_reason == "escaped_with_evidence"
+    provoke_state = run_adaptive_provoke_route(engine, seed=1002)
+    assert provoke_state.status == GameStatus.DEAD
+    social_state = run_adaptive_social_route(engine, seed=1003)
+    assert social_state.status == GameStatus.ESCAPED

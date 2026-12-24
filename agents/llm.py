@@ -32,6 +32,11 @@ class LLMConfig:
         # Provider-specific extra fields merged into the request body,
         # e.g. DeepSeek: {"thinking": {"type": "disabled"}}.
         self.extra_body = dict(raw.get("extra_body") or {})
+        budget = raw.get("budget") or {}
+        self.soft_token_limit_per_game = int(budget.get("soft_token_limit_per_game", 0))
+        self.hard_token_limit_per_game = int(budget.get("hard_token_limit_per_game", 0))
+        self.max_consecutive_failures = int(budget.get("max_consecutive_failures", 3))
+        self.circuit_cooldown_seconds = float(budget.get("circuit_cooldown_seconds", 60.0))
 
 
 class OpenAICompatibleProvider:
@@ -39,7 +44,11 @@ class OpenAICompatibleProvider:
 
     def __init__(self, config: LLMConfig) -> None:
         self.config = config
-        self.client = httpx.Client(timeout=config.timeout_seconds)
+        try:
+            self.client = httpx.Client(timeout=config.timeout_seconds)
+        except (ValueError, httpx.InvalidURL):
+            # Malformed NO_PROXY / HTTP_PROXY env vars should not crash startup.
+            self.client = httpx.Client(timeout=config.timeout_seconds, trust_env=False)
 
     def generate(self, system_prompt: str, user_prompt: str, schema: type[T]) -> tuple[dict[str, Any], dict[str, Any]]:
         if not self.config.api_key:
@@ -98,10 +107,15 @@ class OpenAICompatibleProvider:
 
 
 class LLMGateway:
+    _SOFT_DOWNGRADE_CALLS = {"narrator", "killer_plan", "killer_reflect"}
+
     def __init__(self, config: LLMConfig, store=None) -> None:
         self.config = config
         self.store = store
         self.latest_calls = {}
+        self.game_token_usage: dict[str, int] = {}
+        self._consecutive_failures = 0
+        self._circuit_open_until = 0.0
         if config.provider not in {"stub", "openai_compatible"}:
             raise ValueError(f"不支援的 LLM_PROVIDER：{config.provider}")
         self.provider = OpenAICompatibleProvider(config) if config.provider == "openai_compatible" else None
@@ -127,6 +141,27 @@ class LLMGateway:
             self._log(game_id, call_type, system_prompt, user_prompt, result.model_dump(mode="json"), metadata, started, True)
             return result
 
+        used_tokens = self.game_token_usage.get(game_id, 0)
+        if self.config.hard_token_limit_per_game > 0 and used_tokens >= self.config.hard_token_limit_per_game:
+            result = fallback()
+            metadata.update({"fallback": True, "reason": "budget_hard_limit", "game_tokens": used_tokens})
+            self._log(game_id, call_type, system_prompt, user_prompt, result.model_dump(mode="json"), metadata, started, True)
+            return result
+        if (
+            self.config.soft_token_limit_per_game > 0
+            and used_tokens >= self.config.soft_token_limit_per_game
+            and call_type in self._SOFT_DOWNGRADE_CALLS
+        ):
+            result = fallback()
+            metadata.update({"fallback": True, "reason": "budget_soft_downgrade", "game_tokens": used_tokens})
+            self._log(game_id, call_type, system_prompt, user_prompt, result.model_dump(mode="json"), metadata, started, True)
+            return result
+        if self._circuit_open_until and time.monotonic() < self._circuit_open_until:
+            result = fallback()
+            metadata.update({"fallback": True, "reason": "circuit_open"})
+            self._log(game_id, call_type, system_prompt, user_prompt, result.model_dump(mode="json"), metadata, started, True)
+            return result
+
         attempts = self.config.max_retries + 1
         for attempt in range(attempts):
             try:
@@ -135,6 +170,13 @@ class LLMGateway:
                 # stat_proposals); strip unknown keys instead of failing
                 # validation and falling back to the stub.
                 result = schema.model_validate(_strip_unknown_fields(schema, raw))
+                self._consecutive_failures = 0
+                self._circuit_open_until = 0.0
+                total_tokens = int(meta.get("total_tokens") or 0)
+                if total_tokens > 0:
+                    self.game_token_usage[game_id] = used_tokens + total_tokens
+                    if len(self.game_token_usage) > 256:
+                        self.game_token_usage.pop(next(iter(self.game_token_usage)))
                 metadata.update(meta)
                 metadata["attempt"] = attempt + 1
                 self._log(game_id, call_type, system_prompt, user_prompt, result.model_dump(mode="json"), metadata, started, True)
@@ -142,6 +184,9 @@ class LLMGateway:
             except Exception as exc:
                 errors.append(str(exc))
 
+        self._consecutive_failures += 1
+        if self.config.max_consecutive_failures > 0 and self._consecutive_failures >= self.config.max_consecutive_failures:
+            self._circuit_open_until = time.monotonic() + self.config.circuit_cooldown_seconds
         result = fallback()
         metadata.update({"fallback": True, "errors": errors})
         self._log(game_id, call_type, system_prompt, user_prompt, result.model_dump(mode="json"), metadata, started, False)

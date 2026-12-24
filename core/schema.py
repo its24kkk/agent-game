@@ -507,6 +507,7 @@ class GameState(StrictModel):
     escape_pending: bool = False
     escape_route: str | None = None
     escape_chance: bool = False
+    conflict_warning_count: int = 0
     paused_reason: str | None = None
 
 

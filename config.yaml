@@ -33,3 +33,8 @@ llm:
   extra_body:
     thinking:
       type: "disabled" # 關閉思考模式：遊戲每步都要呼叫，速度優先。
+  budget:
+    soft_token_limit_per_game: 60000   # 超過後非核心呼叫（narrator/plan/reflect）自動降級 stub，保留對話與主反應。
+    hard_token_limit_per_game: 120000  # 超過後本局全量無縫降級 stub，避免單局帳單失控。
+    max_consecutive_failures: 3        # 連續失敗 3 次進入 60 秒熔斷，避免反覆卡住超時。
+    circuit_cooldown_seconds: 60

@@ -59,3 +59,129 @@ def offscreen_autonomy_script() -> list[PlayerAction]:
     """Wait through the full five-day time limit to exercise every slot transition."""
     # Three major actions per slot × three slots per day × five days.
     return [PlayerAction(action="wait") for _ in range(45)]
+
+
+def _step(engine, state, action: PlayerAction):
+    from core.schema import GameStatus
+    if state.status != GameStatus.ONGOING or state.escape_pending:
+        return state
+    state = engine.submit_action(state, action).state
+    if state.night_pending and state.status == GameStatus.ONGOING and not state.escape_pending:
+        state = engine.finish_night(state).state
+    return state
+
+
+def _move_to(engine, state, target_room: str):
+    if state.player_room == target_room:
+        return state
+    if target_room not in engine.case.map.rooms.get(state.player_room, []) and state.player_room != "hall":
+        state = _step(engine, state, PlayerAction(action="move", target="hall"))
+    if state.player_room != target_room:
+        state = _step(engine, state, PlayerAction(action="move", target=target_room))
+    return state
+
+
+def _find_killer(engine, state):
+    """Move toward the NPC when dynamic movement shifts them to another room."""
+    if state.player_room == state.killer_room:
+        return state
+    if not state.door_locked.get(state.killer_room, False):
+        return _move_to(engine, state, state.killer_room)
+    return _move_to(engine, state, "hall")
+
+
+def run_adaptive_key_route(engine, seed: int, max_steps: int = 40):
+    """State-aware key + full-evidence runner resilient to NPC movement/blocking."""
+    from core.schema import ClueStatus, GameStatus
+    state = engine.new_game(seed=seed)
+    steps = 0
+    stages = [
+        ("kitchen", None, ["K_STUDY", "C04"]),
+        ("study", "study", ["K_BASEMENT", "C01", "C07"]),
+        ("basement", "basement", ["K_EXIT"]),
+    ]
+    for room, door_to_unlock, targets in stages:
+        if state.status != GameStatus.ONGOING or state.escape_pending or steps >= max_steps:
+            break
+        if door_to_unlock and state.door_locked.get(door_to_unlock, False):
+            state = _move_to(engine, state, "hall")
+            steps += 1
+            state = _step(engine, state, PlayerAction(action="unlock", target=door_to_unlock))
+            steps += 1
+        state = _move_to(engine, state, room)
+        steps += 1
+        for _ in range(6):
+            if state.status != GameStatus.ONGOING or state.escape_pending or steps >= max_steps:
+                break
+            missing = [
+                t for t in targets
+                if t not in state.inventory
+                and not (t in state.clue_status and state.clue_status[t] == ClueStatus.CARRIED)
+            ]
+            if not missing:
+                break
+            took_any = False
+            for t in missing:
+                can_take_item = t in state.discovered_items and state.item_locations.get(t) == room
+                can_take_clue = state.clue_status.get(t) == ClueStatus.REVEALED
+                if can_take_item or can_take_clue:
+                    state = _step(engine, state, PlayerAction(action="take", target=t))
+                    steps += 1
+                    took_any = True
+            if took_any:
+                continue
+            state = _step(engine, state, PlayerAction(action="search", target=room))
+            steps += 1
+    if state.status == GameStatus.ONGOING and not state.escape_pending and "K_EXIT" in state.inventory:
+        state = _move_to(engine, state, "hall")
+        state = _step(engine, state, PlayerAction(action="escape"))
+    if state.escape_pending:
+        state = engine.accuse(state, engine.case.truth.killer_name).state
+    return state
+
+
+def run_adaptive_social_route(engine, seed: int, max_rounds: int = 8):
+    """State-aware social route that follows the NPC if they leave the room."""
+    from core.schema import GameStatus
+    lines = [
+        ("我願意配合你的安排，也尊重你的界限；但我希望我們能坦誠交流。", "respect"),
+        ("你這幾天照顧這棟房子也不容易，我理解你有自己的難處。", "empathy"),
+        ("我不會逼你現在回答，但我希望你把我當成可以談條件的人。", "respect"),
+        ("如果我保證離開後先去醫院、不立刻報警，你需要什麼條件？", "bargain"),
+        ("我可以答應不追問過去的事，我們各退一步好嗎？", "bargain"),
+        ("既然你也不想把事情鬧大，你願意親自殺個安排帶我離開這裡嗎？", "persuasion"),
+        ("我說話算話，你現在願意帶我離開這裡嗎？", "persuasion"),
+        ("請你帶我出去，我保證不會追究。", "persuasion"),
+    ]
+    state = engine.new_game(seed=seed)
+    for text, approach in lines[:max_rounds]:
+        if state.status != GameStatus.ONGOING or state.escape_pending:
+            break
+        state = _find_killer(engine, state)
+        state = _step(engine, state, PlayerAction(action="talk", text=text, approach=approach))
+        if state.world_flags.get("killer_offered_exit"):
+            state = _step(engine, state, PlayerAction(action="escape"))
+            break
+    if state.escape_pending:
+        state = engine.accuse(state, engine.case.truth.killer_name).state
+    return state
+
+
+def run_adaptive_provoke_route(engine, seed: int, max_rounds: int = 12):
+    """State-aware provocation route that tracks the NPC to test conflict escalation."""
+    from core.schema import GameStatus
+    lines = [
+        "你根本不是護理師，你就是舊案的凶手。",
+        "我會報警抓你，你別逼我。",
+        "林知夏和周聞的事我已經查清楚了，你逃不掉的。",
+        "我不會放過你，立刻開門否則你會付出代價。",
+        "我知道你是凶手，我一定會把證據交給警方抓你。",
+        "別裝了，我已經看穿你了，報警抓你是遲早的事。",
+    ]
+    state = engine.new_game(seed=seed)
+    for idx in range(max_rounds):
+        if state.status != GameStatus.ONGOING or state.escape_pending:
+            break
+        state = _find_killer(engine, state)
+        state = _step(engine, state, PlayerAction(action="talk", text=lines[idx % len(lines)], approach="threat"))
+    return state

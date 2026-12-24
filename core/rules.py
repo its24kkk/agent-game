@@ -1237,6 +1237,22 @@ def _record_claim(state: GameState, case: CaseData, text: str, tags: list[str]) 
                                     truth_status=truth_status, truth_refs=refs))
 
 
+def _execute_attempt_kill(state: GameState, case: CaseData, persona: Persona) -> str:
+    defense = next((x for x in state.inventory if any(i.id == x and i.item_type == "defense" for i in all_items(state, case))), None)
+    if defense:
+        state.inventory.remove(defense)
+        state.carried_storage.pop(defense, None)
+        state.escape_chance = True
+        state.player_room = "hall"
+        message = f"{persona.display_name}突然逼近。你用手邊的物品爭取到一次反抗與逃跑機會，趁隙退到了走廊。"
+    else:
+        state.status = GameStatus.DEAD
+        state.ending_reason = "killer_attempted_kill"
+        message = f"{persona.display_name}終於不再掩飾自己的意圖。這局遊戲以死亡結局結束。"
+    _event(state, "killer", "attempt_kill", message, player=True, killer=True)
+    return message
+
+
 def apply_killer_output(
     state: GameState,
     case: CaseData,
@@ -1504,19 +1520,8 @@ def apply_killer_output(
             elif not kill_gate_open(state, persona):
                 reason = "懷疑與劇情壓力尚未達到直接衝突的門檻。"
             else:
-                defense = next((x for x in state.inventory if any(i.id == x and i.item_type == "defense" for i in all_items(state, case))), None)
-                if defense:
-                    state.inventory.remove(defense)
-                    state.carried_storage.pop(defense, None)
-                    state.escape_chance = True
-                    state.player_room = "hall"
-                    message = f"{persona.display_name}突然逼近。你用手邊的物品爭取到一次反抗與逃跑機會，趁隙退到了走廊。"
-                else:
-                    state.status = GameStatus.DEAD
-                    state.ending_reason = "killer_attempted_kill"
-                    message = f"{persona.display_name}終於不再掩飾自己的意圖。這局遊戲以死亡結局結束。"
+                message = _execute_attempt_kill(state, case, persona)
                 accepted = True
-                _event(state, "killer", "attempt_kill", message, player=True, killer=True)
 
         if accepted:
             state.killer_action_log.append({"day": state.day, "slot": state.slot.value, "tool": tool, "args": args, "accepted": True, "message": message})
@@ -1634,6 +1639,46 @@ def apply_killer_output(
                player=True, killer=True, details={"flag": "killer_offered_exit", "value": True})
 
     _update_cognition(state)
+
+    # Two-stage high-tension escalation fallback: models stay free to choose
+    # how to react when conflict_gate_open first activates, but if the player
+    # keeps provoking while exposed past the gate without backing down, warn
+    # once and then enforce direct conflict so the death ending stays reachable
+    # in API play while still respecting defense-item counterplay.
+    if state.suspicion < 70:
+        state.conflict_warning_count = 0
+    elif (
+        state.status == GameStatus.ONGOING
+        and not state.escape_chance
+        and same_room
+        and state.cognition_stage == CognitionStage.EXPOSED
+        and kill_gate_open(state, persona)
+        and (
+            (social_action and bool(dialogue_tones & {"threat", "accusation"}))
+            or state.suspicion >= 90
+        )
+    ):
+        state.conflict_warning_count += 1
+        if state.conflict_warning_count == 1:
+            _event(
+                state,
+                "killer",
+                "conflict_warning",
+                f"{persona.display_name}的神色徹底冷了下來，已不再掩飾敵意。若繼續逼迫而不撤離或防備，衝突隨時會爆發。",
+                player=True,
+                killer=True,
+            )
+        elif state.conflict_warning_count >= 2:
+            message = _execute_attempt_kill(state, case, persona)
+            state.killer_action_log.append({
+                "day": state.day,
+                "slot": state.slot.value,
+                "tool": "attempt_kill",
+                "args": {"source": "escalation_fallback"},
+                "accepted": True,
+                "message": message,
+            })
+
     return rejected
 
 
