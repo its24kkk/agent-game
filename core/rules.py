@@ -12,7 +12,9 @@ from .schema import (
     ArbiterDecision,
     CaseData,
     ClaimRecord,
+    Clue,
     ClueStatus,
+    ClueType,
     CognitionStage,
     GameEvent,
     GameState,
@@ -36,6 +38,47 @@ RELATIONSHIP_LIMITS = {
     "suspicion": 15,
 }
 STAT_RANGES = {name: (0, 100) for name in RELATIONSHIP_LIMITS}
+
+
+def relationship_quadrant(state: GameState) -> str:
+    """2x2 otome-thriller quadrant aligned with arbiter high-suspicion wake-up (55)."""
+    high_suspicion = state.suspicion >= 55
+    high_affection = state.affection >= 40
+    if high_affection and high_suspicion:
+        return "obsessive_tension"
+    if high_affection:
+        return "warming_trust"
+    if high_suspicion:
+        return "hostile_threat"
+    return "cold_control"
+
+
+def all_clues(state: GameState, case: CaseData) -> list[Clue]:
+    return [*case.clues, *state.dynamic_clues.values()]
+
+
+def spawn_forensic_trace(state: GameState, case: CaseData, destroyed_clue: Clue) -> Clue | None:
+    """Destroying evidence leaves a non-destroyable secondary forensic trace to prevent soft-locks."""
+    trace_id = f"T_{destroyed_clue.id}"
+    if trace_id in state.dynamic_clues:
+        return state.dynamic_clues[trace_id]
+    room_label = ROOM_DISPLAY_NAMES.get(destroyed_clue.room, destroyed_clue.room)
+    trace = Clue(
+        id=trace_id,
+        room=destroyed_clue.room,
+        proves=destroyed_clue.proves,
+        type=ClueType.INDIRECT,
+        score=2,
+        portable=False,
+        destroyable=False,
+        description=f"{room_label}留有倉促銷毀證物的殘留痕跡（焦痕與異常清理氣味），可佐證原線索「{destroyed_clue.description[:20]}…」曾存在於此。",
+        aliases=["焦痕", "清理痕跡", "殘留痕跡", "痕跡", "次生痕跡", trace_id],
+        condition=f"{destroyed_clue.room}_searched",
+        discovery_dc=9,
+    )
+    state.dynamic_clues[trace_id] = trace
+    state.clue_status[trace_id] = ClueStatus.HIDDEN
+    return trace
 
 
 def calculate_story_pressure(state: GameState) -> int:
@@ -293,7 +336,11 @@ def _find_item_or_clue(text: str, state: GameState, case: CaseData) -> str | Non
     for item in all_items(state, case):
         if accessible_item(state,case,item.id) and (_normalize(item.id) in normalized or _normalize(item.name) in normalized):
             return item.id
-    for clue in case.clues:
+    # Prefer exact clue ID matches before substring/alias matching (e.g. T_C05 vs C05).
+    for clue in all_clues(state, case):
+        if _normalize(clue.id) == normalized:
+            return clue.id
+    for clue in all_clues(state, case):
         candidates = [clue.id, *clue.aliases]
         if any(_normalize(candidate) and _normalize(candidate) in normalized for candidate in candidates):
             return clue.id
@@ -657,7 +704,7 @@ def _resolve_search(state: GameState, case: CaseData, target_room: str | None = 
     def _order(dc: int, ident: str) -> tuple[int, int]:
         return (dc, random.Random(f"{state.seed}:{room}:{ident}").randrange(1_000_000))
     eligible_clues = sorted(
-        (c for c in case.clues if c.room == room
+        (c for c in all_clues(state, case) if c.room == room
          and state.clue_status.get(c.id) == ClueStatus.HIDDEN
          and check["outcome"] in {"critical_success", "success"}
          and check["total"] >= c.discovery_dc),
@@ -687,7 +734,7 @@ def _resolve_search(state: GameState, case: CaseData, target_room: str | None = 
     lines = [f"你仔細搜索了{room_name}。"]
     if newly_revealed:
         lines.append("**新取得的案件線索：**")
-        lines.extend(f"- {clue.description}" for clue in case.clues if clue.id in newly_revealed)
+        lines.extend(f"- {clue.description}" for clue in all_clues(state, case) if clue.id in newly_revealed)
     if found_items:
         lines.append("**發現的物品（尚未收進背包）：**")
         lines.extend(f"- {item.name}：{item.description}" for item in all_items(state, case) if item.id in found_items)
@@ -1093,7 +1140,7 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
         if not same_room_before:
             raise ValueError(f"{killer_label}不在這裡，無法當面對質。")
         evidence_id = _find_item_or_clue(action.target or action.text or "", state, case)
-        clue = next((c for c in case.clues if c.id == evidence_id), None) if evidence_id else None
+        clue = next((c for c in all_clues(state, case) if c.id == evidence_id), None) if evidence_id else None
         has_valid_clue = (
             clue is not None
             and clue.id in state.discovered_clues
@@ -1204,6 +1251,7 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
                 mem.weight = 5
                 state.trust = max(0, state.trust - 8)
                 state.suspicion = min(100, state.suspicion + 10)
+                state.killer_authorized_doors.clear()
                 _event(state, "killer", "promise_broken", f"{killer_label}撞見你違背先前的承諾，信任明顯動搖。", player=True, killer=True)
                 break
     event_message = result.get("message", "行動完成。")
@@ -1241,8 +1289,11 @@ def _update_cognition(state: GameState) -> None:
             state.cognition_stage = CognitionStage.EXPOSED
         elif state.suspicion >= 40:
             state.cognition_stage = CognitionStage.SUSPICIOUS
-    if state.cognition_stage == CognitionStage.EXPOSED and state.world_flags.get("killer_offered_exit"):
-        state.world_flags["killer_offered_exit"] = False
+    if state.cognition_stage == CognitionStage.EXPOSED:
+        if state.world_flags.get("killer_offered_exit"):
+            state.world_flags["killer_offered_exit"] = False
+        if state.killer_authorized_doors:
+            state.killer_authorized_doors.clear()
 
 
 # --- Dialogue stat normalization (wide band, model-led) -------------------
@@ -1367,10 +1418,47 @@ def _record_claim(state: GameState, case: CaseData, text: str, tags: list[str]) 
         _add_memory(state, "lie", "killer", refs[0], f"沈遠曾聲稱：{text[:60]}", status="active", weight=3)
 
 
+_ARBITER_PIVOT_FALLBACKS = {
+    "deny_exit": "{name}話說到一半忽然停住，眼神沉了下來，終究沒有把門打開。",
+    "grant_exit": "{name}沉默了片刻，像是權衡完了利弊，神色微鬆，示意可以安排你離開。",
+    "warn_conflict": "{name}的語氣徹底冷了下來，手指緩緩收緊，顯然已經逼近最後的耐心底線。",
+    "attempt_kill": "{name}不再掩飾眼神裡的寒意，身形驟然逼近。",
+    "unlock_door": "{name}短暫權衡後拿出鑰匙，轉開了門鎖。",
+    "grant_item": "{name}略作猶豫，還是把東西交到了你手上。",
+    "deny_destroy": "{name}在證物旁停頓了一下，最終沒有動手處理。",
+}
+
+
+def _emit_arbiter_pivot(
+    state: GameState,
+    persona: Persona,
+    action_kind: str,
+    override_narration: str,
+    same_room: bool,
+) -> str:
+    """Emit a bidirectional narrative pivot visible to both player and killer history."""
+    text = (override_narration or "").strip() or _ARBITER_PIVOT_FALLBACKS.get(
+        action_kind, f"{persona.display_name}的神色忽然一變，改變了原本的打算。"
+    ).format(name=persona.display_name)
+    _event(state, "killer", "arbiter_narration_pivot", text, player=same_room, killer=True, details={"action_kind": action_kind})
+    if same_room:
+        state.conversation_history.append({
+            "speaker": "killer",
+            "text": f"[行動轉折] {text}",
+            "day": state.day,
+            "slot": state.slot.value,
+            "room": state.killer_room,
+        })
+        state.conversation_history = state.conversation_history[-30:]
+    return text
+
+
 def _execute_attempt_kill(state: GameState, case: CaseData, persona: Persona) -> str:
-    # Direct conflict immediately revokes any earlier exit offer.
+    # Direct conflict immediately revokes any earlier exit offer or door authorization.
     if state.world_flags.get("killer_offered_exit"):
         state.world_flags["killer_offered_exit"] = False
+    if state.killer_authorized_doors:
+        state.killer_authorized_doors.clear()
     defense = next((x for x in state.inventory if any(i.id == x and i.item_type == "defense" for i in all_items(state, case))), None)
     if defense:
         state.inventory.remove(defense)
@@ -1618,9 +1706,11 @@ def apply_killer_output(
                 reason = "線索已被主角帶走或已被銷毀。"
             elif arbiter_decision is not None and (not arbiter_decision.approved or arbiter_decision.override_action == "deny_destroy"):
                 reason = f"規則裁判 AI 駁回銷毀證據：{arbiter_decision.reason or '目前缺乏合理銷毀動機。'}"
+                _emit_arbiter_pivot(state, persona, "deny_destroy", arbiter_decision.override_narration, same_room)
             else:
                 state.clue_status[clue_id] = ClueStatus.DESTROYED
                 state.destroy_count_by_day[day_key] = used + 1
+                spawn_forensic_trace(state, case, clue)
                 message = f"{persona.display_name}在主角不注意時處理掉了線索 {clue_id}。"
                 accepted = True
                 _event(state, "killer", "offscreen_destroy_evidence", message, player=False, killer=True, details={"clue_id": clue_id})
@@ -1658,6 +1748,7 @@ def apply_killer_output(
             elif arbiter_decision is not None and (not arbiter_decision.approved or arbiter_decision.override_action == "warn_conflict"):
                 reason = f"規則裁判 AI 駁回直接動手：{arbiter_decision.reason or '時機尚未成熟，先降級為警告。'}"
                 state.conflict_warning_count += 1
+                _emit_arbiter_pivot(state, persona, "warn_conflict", arbiter_decision.override_narration, same_room)
                 _event(
                     state, "killer", "conflict_warning",
                     f"{persona.display_name}的神色驟然轉冷，似乎在壓抑動手的衝動。（裁判：{arbiter_decision.reason or '衝突臨界警告'}）",
@@ -1776,6 +1867,11 @@ def apply_killer_output(
             reason = f"規則裁判 AI 駁回放行提議：{arbiter_decision.reason or '與當前心理狀態或局勢不符。'}"
             rejected.append({"flag": proposal.flag, "reason": reason})
             state.rejected_proposals.append({"flag": proposal.flag, "reason": reason})
+            _emit_arbiter_pivot(state, persona, "deny_exit", arbiter_decision.override_narration, same_room)
+            continue
+        if proposal.flag == "killer_offered_exit" and proposal.value and (state.status != GameStatus.ONGOING or state.escape_chance):
+            # Hard physical mutual exclusion: cannot grant exit on the same turn as direct conflict.
+            rejected.append({"flag": proposal.flag, "reason": "同回合已爆發直接衝突，禁止同時放行。"})
             continue
         state.world_flags[proposal.flag] = proposal.value
         if proposal.flag == "killer_made_promise" and proposal.value:
@@ -1785,21 +1881,25 @@ def apply_killer_output(
         _event(state, "killer", "world_proposal_accepted", proposal.reason or f"{persona.display_name}改變了局勢：{proposal.flag}",
                player=same_room, killer=True, details={"flag": proposal.flag, "value": proposal.value})
 
+    conflict_occurred = state.status != GameStatus.ONGOING or state.escape_chance
     if (
-        arbiter_decision is not None
+        not conflict_occurred
+        and arbiter_decision is not None
         and arbiter_decision.override_action == "grant_exit"
         and same_room
         and not state.world_flags.get("killer_offered_exit")
         and state.cognition_stage != CognitionStage.EXPOSED
     ):
         state.world_flags["killer_offered_exit"] = True
+        _emit_arbiter_pivot(state, persona, "grant_exit", arbiter_decision.override_narration, same_room)
         _event(
             state, "killer", "world_proposal_accepted",
             f"{persona.display_name}權衡利弊後，決定暫時安排你離開。（裁判：{arbiter_decision.reason or '放行合理'}）",
             player=True, killer=True, details={"flag": "killer_offered_exit", "value": True, "source": "gm_arbiter"},
         )
     elif (
-        arbiter_decision is not None
+        not conflict_occurred
+        and arbiter_decision is not None
         and arbiter_decision.override_action == "unlock_door"
         and same_room
         and arbiter_decision.target_id
@@ -1811,6 +1911,8 @@ def apply_killer_output(
         )
         if door in state.door_locked and state.door_locked[door] and owns_key:
             state.door_locked[door] = False
+            state.killer_authorized_doors[door] = state.day
+            _emit_arbiter_pivot(state, persona, "unlock_door", arbiter_decision.override_narration, same_room)
             _event(
                 state, "killer", "killer_unlock",
                 f"{persona.display_name}在權衡你的條件後，打開了通往{ROOM_DISPLAY_NAMES.get(door, door)}的門。",
@@ -1819,7 +1921,8 @@ def apply_killer_output(
         else:
             rejected.append({"source": "gm_arbiter", "action": "unlock_door", "target": door, "reason": "物理邊界校驗未通過：門不存在、已開或兇手無對應鑰匙。"})
     elif (
-        arbiter_decision is not None
+        not conflict_occurred
+        and arbiter_decision is not None
         and arbiter_decision.override_action == "grant_item"
         and same_room
         and arbiter_decision.target_id
@@ -1833,6 +1936,7 @@ def apply_killer_output(
             state.item_locations.pop(item_id, None)
             state.inventory.append(item_id)
             state.carried_storage[item_id] = "hand"
+            _emit_arbiter_pivot(state, persona, "grant_item", arbiter_decision.override_narration, same_room)
             _event(
                 state, "killer", "killer_give_item",
                 f"{persona.display_name}在這次交涉後，將{item.name}交到了你手上。",
@@ -1892,12 +1996,14 @@ def apply_killer_output(
         if arbiter_decision is not None:
             if arbiter_decision.override_action == "warn_conflict":
                 state.conflict_warning_count += 1
+                _emit_arbiter_pivot(state, persona, "warn_conflict", arbiter_decision.override_narration, same_room)
                 _event(
                     state, "killer", "conflict_warning",
                     f"{persona.display_name}的神色徹底冷了下來，已不再掩飾敵意。若繼續逼迫而不撤離或防備，衝突隨時會爆發。",
                     player=True, killer=True, details={"arbiter_reason": arbiter_decision.reason},
                 )
             elif arbiter_decision.override_action == "attempt_kill" and arbiter_kill_allowed:
+                _emit_arbiter_pivot(state, persona, "attempt_kill", arbiter_decision.override_narration, same_room)
                 message = _execute_attempt_kill(state, case, persona)
                 state.killer_action_log.append({
                     "day": state.day, "slot": state.slot.value, "tool": "attempt_kill",
@@ -1929,7 +2035,7 @@ def apply_killer_output(
 
 def evidence_scores(state: GameState, case: CaseData, *, known_only: bool = False) -> dict[str, int]:
     scores = {key: 0 for key in case.conviction_points}
-    for clue in case.clues:
+    for clue in all_clues(state, case):
         status = state.clue_status.get(clue.id)
         if status == ClueStatus.CARRIED or (status == ClueStatus.REVEALED and (known_only or not clue.portable)):
             scores[clue.proves] = scores.get(clue.proves, 0) + clue.score
@@ -1939,7 +2045,7 @@ def evidence_scores(state: GameState, case: CaseData, *, known_only: bool = Fals
 def evidence_requirements_met(state: GameState, case: CaseData, *, known_only: bool = False) -> tuple[bool, dict[str, int], list[str]]:
     scores = evidence_scores(state, case, known_only=known_only)
     physical_points = {
-        clue.proves for clue in case.clues
+        clue.proves for clue in all_clues(state, case)
         if clue.type.value == "physical" and (state.clue_status.get(clue.id) == ClueStatus.CARRIED or (state.clue_status.get(clue.id) == ClueStatus.REVEALED and (known_only or not clue.portable)))
     }
     missing = []

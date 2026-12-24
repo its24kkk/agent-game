@@ -17,6 +17,7 @@ from .rules import (
     major_action_cost,
     resolve_player_action,
     social_release_score,
+    spawn_forensic_trace,
 )
 from .input_guard import inspect_player_input
 from .exploration import known_map
@@ -48,6 +49,8 @@ class GameEngine:
         self.profiles = ProfileStore(self.store.root)
         self.config = config or {}
         self._accusation_lock = RLock()
+        self._game_locks_guard = RLock()
+        self._game_locks: dict[str, RLock] = {}
         game_cfg = self.config.get("game", {})
         self.max_days = int(game_cfg.get("max_days", case.max_days))
         self.slot_length_minutes = int(game_cfg.get("slot_length_minutes", SLOT_LENGTH_MINUTES))
@@ -98,7 +101,21 @@ class GameEngine:
         self.store.save_snapshot(state)
         return state
 
+    def _lock_for(self, game_id: str) -> RLock:
+        with self._game_locks_guard:
+            lock = self._game_locks.get(game_id)
+            if lock is None:
+                lock = RLock()
+                self._game_locks[game_id] = lock
+                if len(self._game_locks) > 256:
+                    self._game_locks.pop(next(iter(self._game_locks)))
+            return lock
+
     def submit_action(self, state: GameState, action: PlayerAction) -> TurnResult:
+        with self._lock_for(state.game_id):
+            return self._submit_action_locked(state, action)
+
+    def _submit_action_locked(self, state: GameState, action: PlayerAction) -> TurnResult:
         if action.action == "map":
             return TurnResult(state=state, player_message=known_map(state, self.case))
         if action.action == "accuse":
@@ -655,13 +672,19 @@ class GameEngine:
                             state.clue_status[cid] = type(state.clue_status[cid]).DESTROYED
                             state.destroy_count_by_day[day_key] = state.destroy_count_by_day.get(day_key, 0) + 1
                             state.exposed_clues_to_killer.remove(cid)
+                            spawn_forensic_trace(state, self.case, clue)
                             self._record(state, "killer", "offscreen_destroy_evidence",
                                          f"{self.persona.display_name}趁隙處理掉了你先前揭露的線索 {cid}。",
                                          player=False, killer=True, details={"clue_id": cid})
                             break
                 elif (state.vigilance >= 70 or state.difficulty == "hardcore") and state.killer_room == "hall":
                     for door in ("study", "basement"):
-                        if door in state.door_locked and not state.door_locked[door] and state.player_room != door:
+                        if (
+                            door in state.door_locked
+                            and not state.door_locked[door]
+                            and state.player_room != door
+                            and state.killer_authorized_doors.get(door) != state.day
+                        ):
                             state.door_locked[door] = True
                             self._record(state, "killer", "killer_recheck_door",
                                          f"走廊傳來落鎖聲，{self.persona.display_name}重新鎖上了通往{door}的門。",
@@ -708,6 +731,12 @@ class GameEngine:
         state.day += 1
         state.slot = Slot.MORNING
         state.night_pending=False
+        # Expire previous day's temporary door authorizations on day rollover.
+        if state.killer_authorized_doors:
+            state.killer_authorized_doors = {
+                door: auth_day for door, auth_day in state.killer_authorized_doors.items()
+                if auth_day >= state.day
+            }
         state.night_action_used=False
         transition = f"第 {state.day} 天清晨。新的一天開始。"
         if transition:
@@ -914,31 +943,42 @@ class GameEngine:
                 )
             )
         )
-        trigger_reason = None
+        # Unified Arbiter Pass: collect all matched triggers in priority order
+        # and make strictly ONE arbiter call per turn with full context.
+        all_triggers = []
         if has_kill:
-            trigger_reason = "review_kill_attempt"
-        elif has_exit:
-            trigger_reason = "review_exit_offer"
-        elif high_tension:
-            trigger_reason = "evaluate_high_tension"
-        elif release_opportunity:
-            trigger_reason = "evaluate_release_opportunity"
-        elif has_destroy:
-            trigger_reason = "review_evidence_destruction"
-        elif creative_gambit:
-            trigger_reason = "evaluate_creative_gambit"
+            all_triggers.append("review_kill_attempt")
+        if has_exit:
+            all_triggers.append("review_exit_offer")
+        if high_tension:
+            all_triggers.append("evaluate_high_tension")
+        if release_opportunity:
+            all_triggers.append("evaluate_release_opportunity")
+        if has_destroy:
+            all_triggers.append("review_evidence_destruction")
+        if creative_gambit:
+            all_triggers.append("evaluate_creative_gambit")
 
         decision = None
-        if trigger_reason is not None:
-            decision = self.arbiter.adjudicate(state, self.case, self.persona, output, trigger_reason, player_action)
+        if all_triggers:
+            primary_trigger = all_triggers[0]
+            decision = self.arbiter.adjudicate(
+                state, self.case, self.persona, output, primary_trigger, player_action,
+                all_triggers=all_triggers,
+            )
             self._record(
                 state,
                 "system",
                 "gm_arbiter_ruling",
-                f"規則裁判（{trigger_reason}）：approved={decision.approved}, override={decision.override_action} — {decision.reason}",
+                f"規則裁判（{primary_trigger}）：approved={decision.approved}, override={decision.override_action} — {decision.reason}",
                 player=False,
                 killer=False,
-                details={"trigger_reason": trigger_reason, **decision.model_dump(mode="json")},
+                details={
+                    "trigger": primary_trigger,
+                    "trigger_reason": primary_trigger,
+                    "all_triggers": all_triggers,
+                    **decision.model_dump(mode="json"),
+                },
             )
         return apply_killer_output(state, self.case, self.persona, output, player_action, arbiter_decision=decision)
 

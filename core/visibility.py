@@ -3,8 +3,46 @@ from .ordinary_objects import all_items
 
 from typing import Any
 
-from .schema import CaseData, GameState
-from .rules import SOCIAL_RELEASE_HINT_SCORE, calculate_story_pressure, kill_gate_open, social_release_score
+from .schema import CaseData, GameState, MemoryEntry
+from .rules import SOCIAL_RELEASE_HINT_SCORE, calculate_story_pressure, kill_gate_open, relationship_quadrant, social_release_score
+
+
+def select_memories_for_view(
+    memories: list[MemoryEntry],
+    *,
+    pinned_cap: int = 6,
+    dynamic_cap: int = 4,
+) -> list[dict[str, Any]]:
+    """Pinned + Dynamic memory selection with strict deduplication by ID.
+
+    Pinned: exposed lies first, then active promises (never evicted by small talk).
+    Dynamic: highest-weight recent remaining memories (bond events, secrets, etc.).
+    """
+    exposed_lies = sorted(
+        [m for m in memories if m.status == "exposed"],
+        key=lambda x: (x.weight, x.day),
+        reverse=True,
+    )
+    active_promises = sorted(
+        [m for m in memories if m.kind == "promise" and m.status == "active"],
+        key=lambda x: (x.weight, x.day),
+        reverse=True,
+    )
+    pinned: list[MemoryEntry] = []
+    pinned_ids: set[str] = set()
+    for entry in [*exposed_lies, *active_promises]:
+        if entry.id in pinned_ids:
+            continue
+        pinned.append(entry)
+        pinned_ids.add(entry.id)
+        if len(pinned) >= pinned_cap:
+            break
+    dynamic = sorted(
+        [m for m in memories if m.id not in pinned_ids],
+        key=lambda x: (x.weight, x.day),
+        reverse=True,
+    )[:dynamic_cap]
+    return [m.model_dump(mode="json") for m in (*pinned, *dynamic)]
 
 
 def killer_view(state: GameState, case: CaseData, persona: dict[str, Any], trigger: str) -> dict[str, Any]:
@@ -66,6 +104,7 @@ def killer_view(state: GameState, case: CaseData, persona: dict[str, Any], trigg
             "vigilance": state.vigilance,
             "suspicion": state.suspicion,
             "cognition_stage": state.cognition_stage.value,
+            "quadrant": relationship_quadrant(state),
         },
         "relationship_history": state.relationship_history[-10:],
         # Context only, not an instruction: the relationship is warm
@@ -88,10 +127,7 @@ def killer_view(state: GameState, case: CaseData, persona: dict[str, Any], trigg
         "displayed_mood":state.npc_displayed_mood,
         "own_attention": state.npc_attention,
         "memory_summaries": state.memory_summaries[-3:],
-        "structured_memories": [
-            m.model_dump(mode="json")
-            for m in sorted(state.structured_memories, key=lambda x: (x.weight, x.day), reverse=True)[:6]
-        ],
+        "structured_memories": select_memories_for_view(state.structured_memories),
         "known_facts": state.known_facts[-10:],
         "recent_conversation": conversation,
         "visible_events": visible_events,

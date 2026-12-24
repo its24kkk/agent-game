@@ -242,6 +242,7 @@ class ArbiterDecision(StrictModel):
         "grant_item",
     ] = "none"
     target_id: str = Field(default="", max_length=100)
+    override_narration: str = Field(default="", max_length=300)
     consistency_check: Literal["coherent", "hesitant", "contradictory"] = "coherent"
     confidence: Literal["low", "medium", "high"] = "medium"
     suggested_stat_adjustments: list[StatProposal] = Field(default_factory=list)
@@ -545,6 +546,8 @@ class GameState(StrictModel):
     difficulty: Literal["story", "normal", "hardcore"] = "normal"
     structured_memories: list[MemoryEntry] = Field(default_factory=list)
     exposed_clues_to_killer: list[str] = Field(default_factory=list)
+    killer_authorized_doors: dict[str, int] = Field(default_factory=dict)
+    dynamic_clues: dict[str, Clue] = Field(default_factory=dict)
     paused_reason: str | None = None
 
 

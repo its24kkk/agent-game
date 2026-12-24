@@ -521,9 +521,9 @@ def test_gm_arbiter_wakes_at_api_provoke_scale(tmp_path):
     triggers = []
     orig = engine.arbiter.adjudicate
 
-    def spy(st, case, persona, kout, trigger, paction=None):
+    def spy(st, case, persona, kout, trigger, paction=None, **kwargs):
         triggers.append(trigger)
-        return orig(st, case, persona, kout, trigger, paction)
+        return orig(st, case, persona, kout, trigger, paction, **kwargs)
 
     engine.arbiter.adjudicate = spy
     threat = PlayerAction(action="talk", text="你就是凶手，我要報警抓你。", approach="threat")
@@ -557,7 +557,7 @@ def test_gm_arbiter_creative_gambit_unlock_and_grant_item_respects_physics(tmp_p
     # 1. Valid creative bargain: arbiter authorizes unlocking study (killer owns K_STUDY).
     triggers = []
 
-    def spy_unlock(st, case, persona, kout, trigger, paction=None):
+    def spy_unlock(st, case, persona, kout, trigger, paction=None, **kwargs):
         triggers.append(trigger)
         return ArbiterDecision(
             approved=True, override_action="unlock_door", target_id="study",
@@ -595,3 +595,184 @@ def test_gm_arbiter_creative_gambit_unlock_and_grant_item_respects_physics(tmp_p
         PlayerAction(action="talk", text="我們交換條件，把地下室鑰匙給我。", approach="bargain"),
     )
     assert "K_BASEMENT" in state.inventory
+
+
+def test_override_narration_bidirectional_and_written_to_killer_history(tmp_path):
+    from core.schema import ArbiterDecision, WorldProposal
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=22)
+    state.player_room = state.killer_room = "hall"
+    # Even if arbiter returns empty override_narration, literary fallback must populate it.
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=False, override_action="deny_exit", override_narration="", reason="懷疑仍高。",
+    )
+    engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(
+            thought="其實我還不信任她。",
+            speech="好吧，門開著你走吧。",
+            world_proposals=[WorldProposal(flag="killer_offered_exit", value=True, reason="放行")],
+        ),
+        PlayerAction(action="talk", text="讓我離開吧。"),
+    )
+    assert not state.world_flags.get("killer_offered_exit")
+    pivots = [e for e in state.events if e.event_type == "arbiter_narration_pivot"]
+    assert pivots and pivots[-1].message.strip()
+    assert pivots[-1].visible_to_player and pivots[-1].visible_to_killer
+    assert any("[行動轉折]" in t.get("text", "") for t in state.conversation_history)
+
+
+def test_unified_arbiter_pass_aggregates_multiple_triggers_in_single_call(tmp_path):
+    from core.schema import ArbiterDecision
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=23)
+    state.player_room = state.killer_room = "hall"
+    state.suspicion = 65
+    state.respect = 10
+    seen = []
+
+    def spy_adj(st, case, persona, kout, trigger, paction=None, all_triggers=None):
+        seen.append((trigger, list(all_triggers or [])))
+        return ArbiterDecision(approved=True, override_action="warn_conflict", reason="高危對峙優先於交易。")
+
+    engine.arbiter.adjudicate = spy_adj
+    engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(thought="她拿條件逼我，但我不能退。", speech="別逼我。", dialogue_assessment="threatening"),
+        PlayerAction(action="talk", text="我們交換條件，把書房鑰匙給我，否則我報警。", approach="bargain"),
+    )
+    assert len(seen) == 1
+    primary, all_t = seen[0]
+    assert primary == "evaluate_high_tension"
+    assert "evaluate_high_tension" in all_t and "evaluate_creative_gambit" in all_t
+    rulings = [e for e in state.events if e.event_type == "gm_arbiter_ruling"]
+    assert rulings and rulings[-1].details["trigger"] == primary
+    assert rulings[-1].details["all_triggers"] == all_t
+
+
+def test_authorized_door_no_same_day_relock_and_revoked_on_rollover_or_exposure(tmp_path):
+    from core.schema import ArbiterDecision
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=24)
+    state.player_room = state.killer_room = "hall"
+    state.vigilance = 80
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=True, override_action="unlock_door", target_id="study", reason="同意暫時開書房。",
+    )
+    engine._apply_killer_with_arbiter(
+        state,
+        KillerOutput(thought="給她看一眼書房。", speech="進去吧。", dialogue_assessment="cooperative"),
+        PlayerAction(action="talk", text="我們交換條件，你打開書房門。", approach="bargain"),
+    )
+    assert state.door_locked["study"] is False
+    assert state.killer_authorized_doors.get("study") == state.day
+
+    # Same-day slot end under high vigilance: must NOT relock authorized door.
+    state.player_room = "cell"
+    engine._finish_slot(state)
+    assert state.door_locked["study"] is False
+
+    # Exposure immediately clears authorization; next slot end in hall relocks it.
+    state.suspicion = 75
+    from core.rules import _update_cognition
+    _update_cognition(state)
+    assert not state.killer_authorized_doors
+    state.killer_room = "hall"
+    engine.killer.act = lambda *a, **k: KillerOutput()  # keep killer in hall to test relock rule
+    engine._finish_slot(state)
+    assert state.door_locked["study"] is True
+
+
+def test_pinned_memories_never_evicted_and_deduplicated(tmp_path):
+    from core.schema import MemoryEntry, Slot
+    from core.visibility import killer_view
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=25)
+    state.structured_memories.append(MemoryEntry(
+        id="mem_exposed_lie", kind="lie", actor="killer", topic="is_nurse",
+        summary="護理師謊言已被拆穿", day=1, slot=Slot.MORNING, status="exposed", weight=3,
+    ))
+    state.structured_memories.append(MemoryEntry(
+        id="mem_active_promise", kind="promise", actor="player", topic="no_report",
+        summary="玩家承諾不報警", day=1, slot=Slot.MORNING, status="active", weight=3,
+    ))
+    # Flood with 10 high-weight bond events on later days.
+    for i in range(10):
+        state.structured_memories.append(MemoryEntry(
+            id=f"bond_{i}", kind="bond_event", actor="player", topic=f"topic_{i}",
+            summary=f"高權重互動 {i}", day=4, slot=Slot.EVENING, status="active", weight=5,
+        ))
+    view = killer_view(state, engine.case, engine.persona.model_dump(mode="json"), "player_present")
+    mems = view["structured_memories"]
+    ids = [m["id"] for m in mems]
+    assert "mem_exposed_lie" in ids
+    assert "mem_active_promise" in ids
+    assert len(ids) == len(set(ids))  # strictly deduplicated
+    assert len(ids) <= 10
+
+
+def test_destroyed_evidence_spawns_non_destroyable_forensic_trace(tmp_path):
+    from core.schema import ClueStatus
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=26)
+    state.clue_status["C05"] = ClueStatus.REVEALED
+    state.discovered_clues.append("C05")
+    state.exposed_clues_to_killer.append("C05")
+    engine._finish_slot(state)
+    assert state.clue_status["C05"] == ClueStatus.DESTROYED
+    assert "T_C05" in state.dynamic_clues
+    trace = state.dynamic_clues["T_C05"]
+    assert trace.destroyable is False
+    assert trace.room == "kitchen"
+    assert state.clue_status["T_C05"] == ClueStatus.HIDDEN
+
+    # Player can discover the forensic trace in kitchen and use it to confront.
+    state.player_room = "kitchen"
+    state.killer_room = "hall"
+    state.player_skills["observation"] = 20
+    # Mark other kitchen clues revealed so search surfaces T_C05 cleanly.
+    for c in engine.case.clues:
+        if c.room == "kitchen" and c.id != "C05":
+            state.clue_status[c.id] = ClueStatus.REVEALED
+    search_res = engine.submit_action(state, PlayerAction(action="search", target="kitchen")).state
+    assert "T_C05" in search_res.discovered_clues
+    search_res.player_room = search_res.killer_room = "hall"
+    search_res.player_skills["reasoning"] = 20
+    confront_res = engine.submit_action(search_res, PlayerAction(action="confront", target="T_C05", text="廚房有焦痕")).state
+    assert any(m.status == "exposed" for m in confront_res.structured_memories)
+
+
+def test_concurrent_submit_action_serialized_per_game_id(tmp_path):
+    import threading
+    import time
+    engine = build_engine(runs_dir=tmp_path)
+    state = engine.new_game(seed=27)
+    active = 0
+    max_overlap = 0
+    guard = threading.Lock()
+    orig_locked = engine._submit_action_locked
+
+    def slow_locked(st, act):
+        nonlocal active, max_overlap
+        with guard:
+            active += 1
+            max_overlap = max(max_overlap, active)
+        time.sleep(0.05)
+        try:
+            return orig_locked(st, act)
+        finally:
+            with guard:
+                active -= 1
+
+    engine._submit_action_locked = slow_locked
+    results = []
+    threads = [
+        threading.Thread(target=lambda: results.append(engine.submit_action(state.model_copy(deep=True), PlayerAction(action="wait")))),
+        threading.Thread(target=lambda: results.append(engine.submit_action(state.model_copy(deep=True), PlayerAction(action="wait")))),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(results) == 2
+    assert max_overlap == 1  # strictly serialized by per-game_id lock

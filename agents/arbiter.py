@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Literal
 
 from .llm import LLMGateway
-from core.rules import SOCIAL_RELEASE_FALLBACK_SCORE, calculate_story_pressure, kill_gate_open, social_release_score
+from core.rules import SOCIAL_RELEASE_FALLBACK_SCORE, calculate_story_pressure, kill_gate_open, relationship_quadrant, social_release_score
+from core.visibility import select_memories_for_view
 from core.schema import (
     ArbiterDecision,
     CaseData,
@@ -46,9 +47,12 @@ class ArbiterAgent:
         killer_output: KillerOutput,
         trigger_reason: ArbiterTrigger,
         player_action: PlayerAction | None = None,
+        all_triggers: list[ArbiterTrigger] | None = None,
     ) -> ArbiterDecision:
         prompt_path = Path(__file__).resolve().parents[1] / "prompts" / "gm_arbiter.md"
         system_prompt = prompt_path.read_text(encoding="utf-8")
+        triggers = list(all_triggers or [trigger_reason])
+        co_triggers = [t for t in triggers if t != trigger_reason]
         unlockable_doors = [
             door for door, locked in state.door_locked.items()
             if locked and any(
@@ -64,6 +68,9 @@ class ArbiterAgent:
         ]
         payload = {
             "trigger_reason": trigger_reason,
+            "primary_trigger": trigger_reason,
+            "co_triggers": co_triggers,
+            "all_triggers": triggers,
             "persona": {
                 "display_name": persona.display_name,
                 "core_desire": persona.core_desire,
@@ -89,6 +96,7 @@ class ArbiterAgent:
                 "fear": state.fear,
                 "vigilance": state.vigilance,
                 "suspicion": state.suspicion,
+                "relationship_quadrant": relationship_quadrant(state),
                 "social_release_score": round(social_release_score(state), 1),
                 "cognition_stage": state.cognition_stage.value,
                 "story_pressure": calculate_story_pressure(state),
@@ -101,10 +109,7 @@ class ArbiterAgent:
                 ),
                 "exposed_lies_count": sum(1 for m in state.structured_memories if m.status == "exposed"),
             },
-            "structured_memories": [
-                m.model_dump(mode="json")
-                for m in sorted(state.structured_memories, key=lambda x: (x.weight, x.day), reverse=True)[:5]
-            ],
+            "structured_memories": select_memories_for_view(state.structured_memories),
             "recent_conversation": state.conversation_history[-6:],
             "player_input": (player_action.speech or player_action.text) if player_action else None,
         }
@@ -135,6 +140,7 @@ class ArbiterAgent:
                 return ArbiterDecision(
                     approved=False,
                     override_action="deny_exit",
+                    override_narration=f"{persona.display_name}話到嘴邊忽然停住，眼神沉了下來，終究沒有把門打開。",
                     consistency_check="contradictory",
                     confidence="high",
                     reason="身份已暴露或懷疑過高，直接放行不合人設邏輯。",
@@ -143,6 +149,7 @@ class ArbiterAgent:
                 return ArbiterDecision(
                     approved=False,
                     override_action="deny_exit",
+                    override_narration=f"{persona.display_name}想起你先前的失信，收回了伸向門鎖的手。",
                     consistency_check="contradictory",
                     confidence="medium",
                     reason="玩家此前已違約且信任未修復，不宜直接放行。",
