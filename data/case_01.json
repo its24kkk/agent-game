@@ -293,6 +293,7 @@
       "不愿谈及过去的雇主"
     ]
   },
+  "suspects": ["林知夏", "周闻"],
   "escape_routes": [
     {
       "id": "example_key_route",

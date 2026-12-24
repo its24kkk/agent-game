@@ -21,6 +21,7 @@ from .schema import (
     Persona,
     PlayerAction,
     Slot,
+    StatProposal,
     TruthStatus,
 )
 
@@ -136,7 +137,7 @@ def available_actions(state: GameState, case: CaseData) -> list[dict[str, str]]:
         or (state.world_flags.get("kitchen_backdoor_escape") and state.player_room == "kitchen")
         or (state.world_flags.get("service_hatch_escape") and state.player_room == "basement")
         or state.world_flags.get("rescue_arrived")
-        or (state.world_flags.get("killer_offered_exit") and state.killer_room == state.player_room)
+        or state.world_flags.get("killer_offered_exit")
         or state.escape_chance
     )
     if can_escape:
@@ -983,7 +984,7 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
         if not text:
             raise ValueError(f"請輸入你想對{killer_label}說的內容。")
         if not same_room_before and action.volume == "normal" and action.target != "ambient":
-            raise ValueError("對話對象不在場，無法直接交談。")
+            raise ValueError("對話對象不在場，無法直接交談。你可以先去相鄰房間找找他，或大喊讓他過來。")
         if same_room_before:
             result["message"] = f"你對{killer_label}說：「{text}」"
             result["spoken_text"] = text
@@ -1005,7 +1006,7 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
 
     elif action.action == "social":
         if not same_room_before:
-            raise ValueError("沈遠不在場，無法進行肢體互動。")
+            raise ValueError("沈遠不在場，無法進行肢體互動。你可以先去相鄰房間找找他，或大喊讓他過來。")
         text = (action.text or "").strip()
         if not text: raise ValueError("請描述你嘗試的人物互動。")
         result["message"] = f"你嘗試{ text.rstrip('。') }。"
@@ -1047,7 +1048,7 @@ def resolve_player_action(state: GameState, case: CaseData, action: PlayerAction
             options.append("地下室檢修通道")
         if state.world_flags.get("rescue_arrived"):
             options.append("外部救援")
-        if state.world_flags.get("killer_offered_exit") and state.killer_room == state.player_room:
+        if state.world_flags.get("killer_offered_exit"):
             options.append(f"{case.fake_identity.get('name', '對方')}提出的離開安排")
         if state.escape_chance:
             options.append("反抗後的空檔")
@@ -1113,6 +1114,58 @@ def _update_cognition(state: GameState) -> None:
         state.cognition_stage = CognitionStage.EXPOSED
     elif state.suspicion >= 40:
         state.cognition_stage = CognitionStage.SUSPICIOUS
+
+
+# --- Dialogue stat normalization -------------------------------------------
+# Real-model (API) stat proposals use a much smaller scale than the stub:
+# affection often never moves, trust gains are ~1/round and threats barely
+# raise suspicion, which made the social-release and death endings
+# unreachable in API playtests while the stub reached them in 2 actions.
+# The engine therefore applies small deterministic floors for clearly
+# toned dialogue, and decays gains for verbatim repeats so the same line
+# cannot be farmed. Model proposals above the floor are kept as-is;
+# negative proposals are never overridden.
+_DIALOGUE_TONE_WORDS = {
+    "empathy": ["理解你", "你也很難", "你也很难", "辛苦", "孤單", "孤单", "害怕", "謝謝你", "谢谢你", "我不怪你", "心疼", "陪你", "我在乎"],
+    "respect": ["尊重", "不勉強", "不勉强", "給你空間", "给你空间", "你可以拒絕", "你可以拒绝", "界限", "邊界", "边界", "配合你的安排"],
+    "bargain": ["交換", "交换", "交易", "條件", "条件", "合作", "幫你", "帮你", "幫我", "帮我", "談條件", "谈条件"],
+    "flirt": ["喜歡你", "喜欢你", "好看", "迷人", "想你", "靠近你", "親你", "亲你", "抱抱", "心動", "心动"],
+    "threat": ["抓你", "報警", "报警", "殺了", "杀了", "威脅", "威胁", "別逼我", "别逼我", "不會放過", "不会放过", "付出代價", "付出代价"],
+    "accusation": ["警察", "警方", "凶手", "兇手", "舊案", "旧案", "林知夏", "周聞", "周闻", "證據", "证据", "自白", "承認", "承认", "就是你"],
+    "escort": ["帶我離開", "带我离开", "帶我出去", "带我出去", "送我出去", "讓我走", "让我走", "離開這裡", "离开这里", "放我走", "帶我走", "带我走"],
+}
+_DIALOGUE_STAT_FLOORS = {
+    "empathy": {"trust": 2, "affection": 1},
+    "respect": {"respect": 2, "trust": 1},
+    "bargain": {"respect": 1, "trust": 1},
+    "flirt": {"affection": 2},
+    "threat": {"suspicion": 8},
+    "accusation": {"suspicion": 5},
+}
+# Same release score the stub uses; initial stats score 47.5, so a few
+# genuinely good dialogue rounds are required before an escort offer.
+SOCIAL_RELEASE_SCORE = 55
+
+
+def _dialogue_tones(text: str, approach: str = "auto") -> set[str]:
+    normalized = _normalize(text)
+    # Promises not to report/pursue are negotiation, not threats.
+    for negated in ["不报警", "不会报警", "不報警", "不會報警", "不追究", "不抓你", "不会抓你"]:
+        normalized = normalized.replace(_normalize(negated), "")
+    tones = {tone for tone, words in _DIALOGUE_TONE_WORDS.items() if _contains_any(normalized, words)}
+    approach_tones = {"empathy": "empathy", "empathize": "empathy", "respect": "respect",
+                      "boundary": "respect", "bargain": "bargain", "negotiate": "bargain",
+                      "flirt": "flirt", "playful": "flirt", "threat": "threat", "pressure": "threat"}
+    if approach in approach_tones:
+        tones.add(approach_tones[approach])
+    # A direct accusation/threat in the same breath is not empathy farming.
+    if tones & {"threat", "accusation"}:
+        tones -= {"empathy", "flirt"}
+    return tones
+
+
+def social_release_score(state: GameState) -> float:
+    return state.trust + state.respect + state.affection * 0.25 - state.suspicion * 0.7 - state.fear * 0.4
 
 
 def _record_claim(state: GameState, case: CaseData, text: str, tags: list[str]) -> None:
@@ -1429,6 +1482,31 @@ def apply_killer_output(
             state.rejected_proposals.append(item)
             state.killer_action_log.append({"day": state.day, "slot": state.slot.value, "tool": tool, "args": args, "accepted": False, "reason": reason})
 
+    # Dialogue tone floors / repeat decay (see _dialogue_tones). Inject
+    # floor proposals the model omitted (e.g. affection never proposed).
+    social_action = player_action is not None and player_action.action in {"talk", "social"}
+    dialogue_tones: set[str] = set()
+    repeat_count = 0
+    if social_action and player_action is not None:
+        spoken_text = player_action.speech or player_action.text or ""
+        dialogue_tones = _dialogue_tones(spoken_text, player_action.approach)
+        normalized_spoken = _normalize(spoken_text)
+        if normalized_spoken:
+            matches = sum(1 for turn in state.conversation_history
+                          if turn.get("speaker") == "player" and _normalize(turn.get("text")) == normalized_spoken)
+            repeat_count = max(0, matches - 1)  # current line is already recorded
+        floors: dict[str, int] = {}
+        for tone in dialogue_tones:
+            for stat, floor in _DIALOGUE_STAT_FLOORS.get(tone, {}).items():
+                floors[stat] = max(floors.get(stat, 0), floor)
+        proposed_stats = {proposal.stat for proposal in output.stat_proposals}
+        for stat, floor in floors.items():
+            if stat not in proposed_stats:
+                output.stat_proposals.append(StatProposal(
+                    stat=stat, delta=floor, reason="對話語氣觸發的關係/警覺下限（引擎校準）"))
+    else:
+        floors = {}
+
     applied_by_axis = {}
     for proposal in output.stat_proposals:
         if proposal.stat in applied_by_axis:
@@ -1437,7 +1515,18 @@ def apply_killer_output(
         applied_by_axis[proposal.stat] = True
         limit = RELATIONSHIP_LIMITS[proposal.stat]
         delta = max(-limit, min(limit, proposal.delta))
-        social_action = player_action is not None and player_action.action in {"talk","social"}
+        if social_action and delta < floors.get(proposal.stat, 0) and (
+                delta >= 0 or proposal.stat == "suspicion"):
+            # Suspicion floors override negative proposals too: threats
+            # cannot be talked back down in the same breath.
+            delta = floors[proposal.stat]
+        if (proposal.stat == "suspicion" and delta < 0
+                and dialogue_tones & {"threat", "accusation"}):
+            # Being threatened/accused cannot talk suspicion back down.
+            delta = 0
+        if repeat_count and delta > 0 and proposal.stat in {"affection", "trust", "respect"}:
+            # Verbatim repeats decay fast: 1st repeat halved, then ~zero.
+            delta = delta // (repeat_count + 1)
         if proposal.stat in {"affection", "trust", "respect"} and delta > 0 and not social_action:
             rejected.append({"stat": proposal.stat, "delta": proposal.delta, "reason": "正向關係變化需要有可觀察的社交互動作為依據。"})
             continue
@@ -1474,6 +1563,16 @@ def apply_killer_output(
         state.world_flags[proposal.flag] = proposal.value
         _event(state, "killer", "world_proposal_accepted", proposal.reason or f"{persona.display_name}改變了局勢：{proposal.flag}",
                player=same_room, killer=True, details={"flag": proposal.flag, "value": proposal.value})
+
+    if (social_action and "escort" in dialogue_tones and same_room
+            and not state.world_flags.get("killer_offered_exit")
+            and state.cognition_stage != CognitionStage.EXPOSED
+            and state.suspicion < 40
+            and social_release_score(state) >= SOCIAL_RELEASE_SCORE):
+        state.world_flags["killer_offered_exit"] = True
+        _event(state, "killer", "world_proposal_accepted",
+               f"{persona.display_name}判斷暫時放你離開更符合維持局勢的利益。",
+               player=True, killer=True, details={"flag": "killer_offered_exit", "value": True})
 
     _update_cognition(state)
     return rejected

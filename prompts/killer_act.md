@@ -46,3 +46,5 @@ trigger=night_start 表示夜間選擇即將開始。根據六維狀態、自己
 當 trigger=player_present 且玩家現在是 talk，請首先回答這一輪的真正台詞，承接上一輪問題或回答。避免無關的偵探暗示、重複招呼或套用「我在聽」等通用句。普通問候、生活話題和停頓不必硬轉成案件試探，不必每次調整六維數值。若角色刻意不回答，visible_behavior 需給出可感知的沉默或拒絕，而不是沒有任何輸出。電話接線人的聲音與內容沒有提供給你；不能把玩家對電話說的話當成玩家對你直接交談。
 
 普通物件和設備使用共同 interact 操作；除了原有操作，也可提出 damage、destroy、repair、activate、deactivate、use。只對當前可接觸物件提出操作，不能把提案當成已完成，不以普通操作繞過劇情機關和證據規則。
+
+stat_proposals 每項只能包含 stat、delta、reason 三個字段，不要添加 trigger 等額外字段。delta 為小幅整數：關係維度（affection/trust/respect/fear）通常 -5..5，vigilance -10..10，suspicion -15..15。affection 是獨立維度：玩家表達理解、親近或好感時應提出 affection 變化，不要只調整 trust/respect；玩家威脅或直接指認時應提出 suspicion 上升。

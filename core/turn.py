@@ -119,7 +119,7 @@ class GameEngine:
 
         if action.action == "talk" and state.player_room != state.killer_room and action.volume == "normal" and action.target not in {"ambient","phone"}:
             current = state.model_copy(deep=True)
-            message = "對話對象不在場。你可以大喊、低聲說話，或先尋找對方。"
+            message = "對話對象不在場。你可以先去相鄰房間（走廊、廚房等）找找他，或大喊讓他過來；低聲說話他聽不見。"
             event = self._record(current, "system", "action_rejected", message, player=True, killer=False)
             self.store.append_event(current, event)
             self.store.save_snapshot(current)
@@ -224,7 +224,8 @@ class GameEngine:
                         if _contains_any(_normalize(action.text or ""),list(IMPROVISED_ESCAPE_WORDS)+list(IMPROVISED_SETUP_WORDS)): gm_decision=None
             action_result = resolve_player_action(trial, self.case, action, gm_decision=gm_decision, ordinary_item=ordinary_item, movement_segment_limit=max(1, (self.slot_length_minutes - state.elapsed_minutes % self.slot_length_minutes + 1)//2))
             pre_output=None
-            if (backup.player_room==backup.killer_room and (action.action in {"take","search","unlock","interact","use_item","escape"} or (action.action=="move" and action.target in {"study","basement","exit"})) and action_result.get("visible_to_killer") and not any(x.get("type") in {"clarification_needed","move_required"} for x in action_result.get("resolution_details",[]))):
+            # An escape the NPC already offered is not intercepted.
+            if (backup.player_room==backup.killer_room and not (action.action=="escape" and backup.world_flags.get("killer_offered_exit")) and (action.action in {"take","search","unlock","interact","use_item","escape"} or (action.action=="move" and action.target in {"study","basement","exit"})) and action_result.get("visible_to_killer") and not any(x.get("type") in {"clarification_needed","move_required"} for x in action_result.get("resolution_details",[]))):
                 view=killer_view(backup,self.case,self.persona.model_dump(mode="json"),"player_attempt")
                 # Only the attempted target/visible act: neither hypothetical success nor private intent.
                 attempt=PlayerAction(action=action.action,target=action.target or action_result.get("object_id"),text=None,approach="auto")

@@ -131,7 +131,10 @@ class LLMGateway:
         for attempt in range(attempts):
             try:
                 raw, meta = self.provider.generate(system_prompt, user_prompt, schema)
-                result = schema.model_validate(raw)
+                # Models sometimes add stray fields (e.g. "trigger" inside
+                # stat_proposals); strip unknown keys instead of failing
+                # validation and falling back to the stub.
+                result = schema.model_validate(_strip_unknown_fields(schema, raw))
                 metadata.update(meta)
                 metadata["attempt"] = attempt + 1
                 self._log(game_id, call_type, system_prompt, user_prompt, result.model_dump(mode="json"), metadata, started, True)
@@ -162,6 +165,35 @@ class LLMGateway:
             "duration_ms": round((time.perf_counter() - started) * 1000, 2),
             "schema_valid": valid,
         })
+
+
+def _strip_unknown_fields(schema: type[BaseModel], raw: Any) -> Any:
+    """Recursively drop keys the schema does not declare."""
+    if not isinstance(raw, dict):
+        return raw
+    cleaned: dict[str, Any] = {}
+    for name, field in schema.model_fields.items():
+        if name not in raw:
+            continue
+        value = raw[name]
+        nested = _nested_model(field.annotation)
+        if nested is not None and isinstance(value, dict):
+            value = _strip_unknown_fields(nested, value)
+        elif nested is not None and isinstance(value, list):
+            value = [_strip_unknown_fields(nested, item) if isinstance(item, dict) else item
+                     for item in value]
+        cleaned[name] = value
+    return cleaned
+
+
+def _nested_model(annotation: Any) -> type[BaseModel] | None:
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return annotation
+    for arg in getattr(annotation, "__args__", ()) or ():
+        found = _nested_model(arg)
+        if found is not None:
+            return found
+    return None
 
 
 def _strict_json_schema(schema: dict[str, Any]) -> dict[str, Any]:
