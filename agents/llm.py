@@ -90,6 +90,11 @@ class OpenAICompatibleProvider:
         if response.status_code == 400 and self.config.prefer_json_schema:
             # Some OpenAI-compatible providers support JSON mode but not strict JSON Schema.
             body["response_format"] = {"type": "json_object"}
+            body["messages"][0]["content"] = (
+                body["messages"][0]["content"]
+                + "\n\n输出必须是单个 JSON 对象，仅包含以下字段（不得添加额外字段）：\n"
+                + _compact_schema_hint(schema)
+            )
             response = self.client.post(url, headers=headers, json=body)
         response.raise_for_status()
         payload = response.json()

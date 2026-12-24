@@ -61,7 +61,8 @@ def accessible_item(state, case, target):
         if target == item.id and (item.id in state.inventory or
                 (item.id in state.discovered_items and state.item_locations.get(item.id) == state.player_room)):
             return item
-    for clue in case.clues:
+    clues = [*case.clues, *getattr(state, "dynamic_clues", {}).values()]
+    for clue in clues:
         if target == clue.id and (clue.id in state.inventory or
                 (clue.id in state.discovered_clues and state.clue_status[clue.id].value == "revealed"
                  and state.dropped_clue_locations.get(clue.id, clue.room) == state.player_room)):

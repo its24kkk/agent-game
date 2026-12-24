@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from threading import RLock
 from uuid import UUID, uuid4
 from time import time_ns
 from pathlib import Path
@@ -87,6 +88,9 @@ ENDING_CATALOG: dict[str, dict[str, str]] = {
 }
 
 
+_PROFILE_LOCK = RLock()
+
+
 class ProfileStore:
     """Cross-run player profile and ending gallery persisted in runs/profile.json."""
 
@@ -117,26 +121,27 @@ class ProfileStore:
 
     def record_ending(self, state: GameState) -> dict[str, Any]:
         from datetime import datetime, timezone
-        data = self.load()
-        key = state.ending_reason or state.status.value
-        if state.ending_reason == "escaped_without_full_evidence" and state.world_flags.get("killer_offered_exit"):
-            key = "escaped_by_deal"
-        elif state.ending_reason == "escaped_without_full_evidence" and state.world_flags.get("rescue_arrived"):
-            key = "escaped_by_rescue"
-        data["total_games"] = int(data.get("total_games", 0)) + 1
-        exposed = sum(1 for m in state.structured_memories if m.status == "exposed")
-        data["exposed_lies"] = max(int(data.get("exposed_lies", 0)), exposed)
-        if state.ending_reason == "escaped_with_evidence":
-            best = data.get("best_conviction_day")
-            data["best_conviction_day"] = state.day if best is None else min(int(best), state.day)
-        unlocked = data.setdefault("unlocked_endings", {})
-        entry = unlocked.get(key, {"count": 0, "first_unlocked": datetime.now(timezone.utc).isoformat()})
-        entry["count"] = int(entry.get("count", 0)) + 1
-        entry["last_game_id"] = state.game_id
-        entry["last_day"] = state.day
-        unlocked[key] = entry
-        self._save(data)
-        return data
+        with _PROFILE_LOCK:
+            data = self.load()
+            key = state.ending_reason or state.status.value
+            if state.ending_reason == "escaped_without_full_evidence" and state.world_flags.get("killer_offered_exit"):
+                key = "escaped_by_deal"
+            elif state.ending_reason == "escaped_without_full_evidence" and state.world_flags.get("rescue_arrived"):
+                key = "escaped_by_rescue"
+            data["total_games"] = int(data.get("total_games", 0)) + 1
+            exposed = sum(1 for m in state.structured_memories if m.status == "exposed")
+            data["exposed_lies"] = max(int(data.get("exposed_lies", 0)), exposed)
+            if state.ending_reason == "escaped_with_evidence":
+                best = data.get("best_conviction_day")
+                data["best_conviction_day"] = state.day if best is None else min(int(best), state.day)
+            unlocked = data.setdefault("unlocked_endings", {})
+            entry = unlocked.get(key, {"count": 0, "first_unlocked": datetime.now(timezone.utc).isoformat()})
+            entry["count"] = int(entry.get("count", 0)) + 1
+            entry["last_game_id"] = state.game_id
+            entry["last_day"] = state.day
+            unlocked[key] = entry
+            self._save(data)
+            return data
 
     def gallery_markdown(self) -> str:
         data = self.load()

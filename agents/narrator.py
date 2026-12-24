@@ -26,7 +26,7 @@ class NarratorAgent:
         view={"room":state.player_room,"fixtures":local_fixtures(state,case,state.player_room),
               "recent_events":[e.message for e in state.events if e.visible_to_player][-10:],
               "action":action.model_dump(mode="json"),"abilities":state.player_skills}
-        prompt=(Path(__file__).resolve().parents[1]/"prompts"/"gm_adjudicate.md").read_text()
+        prompt=(Path(__file__).resolve().parents[1]/"prompts"/"gm_adjudicate.md").read_text(encoding="utf-8")
         return self.gateway.generate_json(GMDecision,prompt,json.dumps(view,ensure_ascii=False),
             lambda: fallback_decision(state,case,state.player_room,action.target,action.text or ""),
             game_id=state.game_id,call_type="gm_adjudicate")
@@ -130,10 +130,11 @@ class NarratorAgent:
             text=" ".join(part for part in [message, check_line, scene_line] if part),
             clue_ids=clue_ids,
         )
+        import json
         return self.gateway.generate_json(
             NarratorOutput,
             prompt,
-            f"只根據以下公開資料敘述，不得增加新事實：\n{view}",
+            "只根據以下公開資料敘述，不得增加新事實：\n" + json.dumps(view, ensure_ascii=False, separators=(",", ":")),
             fallback,
             game_id=state.game_id,
             call_type="narrator",

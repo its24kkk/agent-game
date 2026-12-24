@@ -62,7 +62,8 @@ class ArbiterAgent:
         ]
         tradable_items = [
             item.id for item in case.items
-            if (item.id in state.npc_inventory or item.id in persona.killer_keys)
+            if item.id != "K_EXIT"
+            and (item.id in state.npc_inventory or item.id in persona.killer_keys)
             and item.id not in state.inventory
             and item.portable
         ]

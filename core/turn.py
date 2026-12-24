@@ -668,16 +668,25 @@ class GameEngine:
                 if state.exposed_clues_to_killer and state.destroy_count_by_day.get(day_key, 0) < 1:
                     for cid in list(state.exposed_clues_to_killer):
                         clue = next((c for c in self.case.clues if c.id == cid), None)
-                        if clue and clue.destroyable and state.clue_status.get(cid).value == "revealed":
-                            state.killer_room = clue.room
-                            state.clue_status[cid] = type(state.clue_status[cid]).DESTROYED
-                            state.destroy_count_by_day[day_key] = state.destroy_count_by_day.get(day_key, 0) + 1
-                            state.exposed_clues_to_killer.remove(cid)
-                            spawn_forensic_trace(state, self.case, clue)
-                            self._record(state, "killer", "offscreen_destroy_evidence",
-                                         f"{self.persona.display_name}趁隙處理掉了你先前揭露的線索 {cid}。",
-                                         player=False, killer=True, details={"clue_id": cid})
-                            break
+                        if not clue or not clue.destroyable or state.clue_status.get(cid).value != "revealed":
+                            continue
+                        loc = state.dropped_clue_locations.get(cid, clue.room)
+                        # Never teleport into the player's current room to silently destroy evidence.
+                        if state.player_room == loc:
+                            continue
+                        if state.door_locked.get(loc, False) and not any(
+                            i.id in self.persona.killer_keys and loc in i.opens for i in self.case.items
+                        ):
+                            continue
+                        state.killer_room = loc
+                        state.clue_status[cid] = type(state.clue_status[cid]).DESTROYED
+                        state.destroy_count_by_day[day_key] = state.destroy_count_by_day.get(day_key, 0) + 1
+                        state.exposed_clues_to_killer.remove(cid)
+                        spawn_forensic_trace(state, self.case, clue)
+                        self._record(state, "killer", "offscreen_destroy_evidence",
+                                     f"{self.persona.display_name}趁隙處理掉了你先前揭露的線索 {cid}。",
+                                     player=False, killer=True, details={"clue_id": cid})
+                        break
                 elif (state.vigilance >= 70 or state.difficulty == "hardcore") and state.killer_room == "hall":
                     for door in ("study", "basement"):
                         if (
@@ -752,23 +761,28 @@ class GameEngine:
         return notices
 
     def submit_nightly_review(self,state: GameState, thoughts: str) -> TurnResult:
-        if not state.night_pending or state.status!=GameStatus.ONGOING:
-            return TurnResult(state=state,outcome="rejected",player_message="僅在夜間整理階段提交。")
-        key=str(state.day)
-        if key in state.nightly_reviews:
-            return TurnResult(state=state,outcome="rejected",player_message="今日已提交過整理。")
-        thoughts=(thoughts or "").strip()[:3000]
-        if not thoughts: return TurnResult(state=state,outcome="rejected",player_message="請輸入推論，或直接結束夜晚。")
-        if inspect_player_input(PlayerAction(action="analyze",text=thoughts)):
-            return TurnResult(state=state,outcome="rejected",player_message="請輸入遊戲內的案件推論。")
-        facts=[{"id":c.id,"description":c.description,"status":"持有" if c.id in state.inventory else "已知但未持有"} for c in all_clues(state, self.case) if c.id in state.discovered_clues]
-        summary=self.narrator.review_night(state,thoughts,facts)
-        review={"thoughts":thoughts,"known_facts":facts,"held_items":list(state.inventory),"feedback":summary}
-        state.nightly_reviews[key]=review
-        self.store.save_snapshot(state)
-        return TurnResult(state=state,player_message=summary)
+        with self._lock_for(state.game_id):
+            if not state.night_pending or state.status!=GameStatus.ONGOING:
+                return TurnResult(state=state,outcome="rejected",player_message="僅在夜間整理階段提交。")
+            key=str(state.day)
+            if key in state.nightly_reviews:
+                return TurnResult(state=state,outcome="rejected",player_message="今日已提交過整理。")
+            thoughts=(thoughts or "").strip()[:3000]
+            if not thoughts: return TurnResult(state=state,outcome="rejected",player_message="請輸入推論，或直接結束夜晚。")
+            if inspect_player_input(PlayerAction(action="analyze",text=thoughts)):
+                return TurnResult(state=state,outcome="rejected",player_message="請輸入遊戲內的案件推論。")
+            facts=[{"id":c.id,"description":c.description,"status":"持有" if c.id in state.inventory else "已知但未持有"} for c in all_clues(state, self.case) if c.id in state.discovered_clues]
+            summary=self.narrator.review_night(state,thoughts,facts)
+            review={"thoughts":thoughts,"known_facts":facts,"held_items":list(state.inventory),"feedback":summary}
+            state.nightly_reviews[key]=review
+            self.store.save_snapshot(state)
+            return TurnResult(state=state,player_message=summary)
 
     def finish_night(self,state: GameState) -> TurnResult:
+        with self._lock_for(state.game_id):
+            return self._finish_night_locked(state)
+
+    def _finish_night_locked(self,state: GameState) -> TurnResult:
         if not state.night_pending or state.status!=GameStatus.ONGOING or state.escape_pending:
             return TurnResult(state=state,outcome="rejected",player_message="目前不在可結算的夜間階段。")
         start=len(state.events)
@@ -833,6 +847,10 @@ class GameEngine:
 
     def reconstruct(self, state: GameState, suspect: str, reasoning: str | None = None) -> TurnResult:
         """Private case reconstruction; no clock advance or opponent notification."""
+        with self._lock_for(state.game_id):
+            return self._reconstruct_locked(state, suspect, reasoning)
+
+    def _reconstruct_locked(self, state: GameState, suspect: str, reasoning: str | None = None) -> TurnResult:
         if state.status != GameStatus.ONGOING or not evidence_requirements_met(state, self.case, known_only=True)[0]:
             return TurnResult(state=state, outcome="rejected", player_message="案件證據鏈尚未完整，現在不能還原真相。")
         import unicodedata
@@ -863,22 +881,23 @@ class GameEngine:
         return TurnResult(state=state, player_message=message)
 
     def resume(self, state: GameState) -> TurnResult:
-        if state.status != GameStatus.PAUSED:
-            return TurnResult(state=state, outcome="rejected", player_message="目前沒有暫停中的遊戲。")
-        current = state.model_copy(deep=True)
-        current.status = GameStatus.ONGOING
-        current.paused_reason = None
-        event = self._record(current, "system", "game_resumed", "已確認恢復遊戲。", player=True, killer=False)
-        self.store.append_event(current, event)
-        self.store.save_snapshot(current)
-        return TurnResult(state=current, player_message=event.message)
+        with self._lock_for(state.game_id):
+            if state.status != GameStatus.PAUSED:
+                return TurnResult(state=state, outcome="rejected", player_message="目前沒有暫停中的遊戲。")
+            current = state.model_copy(deep=True)
+            current.status = GameStatus.ONGOING
+            current.paused_reason = None
+            event = self._record(current, "system", "game_resumed", "已確認恢復遊戲。", player=True, killer=False)
+            self.store.append_event(current, event)
+            self.store.save_snapshot(current)
+            return TurnResult(state=current, player_message=event.message)
 
     def resume_saved(self, game_id: str | None = None) -> GameState | None:
         return self.store.load_latest(game_id)
 
     def accuse(self, state: GameState, accused_name: str) -> TurnResult:
         # A second confirmation from an older browser state may not rewrite a final result.
-        with self._accusation_lock:
+        with self._lock_for(state.game_id), self._accusation_lock:
             latest = self.store.load_latest(state.game_id)
             if latest and latest.status == GameStatus.ESCAPED:
                 return TurnResult(state=latest, outcome="rejected", player_message="本局已完成指認，結局已鎖定。", rejected=[{"reason": "結局已鎖定"}])
@@ -906,8 +925,14 @@ class GameEngine:
         has_exit = any(w.flag == "killer_offered_exit" and w.value for w in output.world_proposals)
         has_destroy = any(a.tool == "destroy_evidence" for a in output.actions)
         same_room = state.killer_room == state.player_room
-        # Preview projected suspicion so high-tension checks trigger on the turn crossing the gate.
-        proj_susp = state.suspicion + sum(p.delta for p in output.stat_proposals if p.stat == "suspicion")
+        # Preview projected suspicion (including dialogue_assessment consistency floor)
+        # so high-tension checks trigger on the exact turn crossing the threshold.
+        raw_susp_delta = sum(max(-15, min(15, p.delta)) for p in output.stat_proposals if p.stat == "suspicion")
+        if output.dialogue_assessment == "threatening":
+            raw_susp_delta = max(raw_susp_delta, 4)
+        elif output.dialogue_assessment == "accusatory":
+            raw_susp_delta = max(raw_susp_delta, 3)
+        proj_susp = max(0, min(100, state.suspicion + raw_susp_delta))
         exposed_or_crossing = state.cognition_stage == CognitionStage.EXPOSED or proj_susp >= 70
         hostile_turn = output.dialogue_assessment in {"threatening", "accusatory"}
         severe_breakdown = state.respect <= 15 and proj_susp >= 55

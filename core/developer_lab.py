@@ -106,7 +106,7 @@ def run_lab(engine, request: LabRequest):
     folder=store.run_dir(state.game_id)
     def read_lines(name):
         path=folder/name
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
     report={"test_id":state.game_id,"request":request.model_dump(mode="json"),"result":result,
             "changes":{k:{"before":initial[k],"after":v} for k,v in final.items() if v!=initial.get(k) and k not in {"events","skill_checks","killer_action_log"}},
             "checks":final["skill_checks"][len(initial["skill_checks"]):],

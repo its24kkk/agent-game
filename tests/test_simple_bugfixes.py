@@ -818,3 +818,93 @@ def test_offscreen_deny_destroy_no_player_leak_and_dynamic_clue_views_and_quadra
     assert relationship_quadrant(state) == "hostile_threat"
     state.affection = 52
     assert relationship_quadrant(state) == "obsessive_tension"
+
+
+def test_p0_and_p1_snapshot_audit_fixes(tmp_path):
+    from core.intent import preview_intent
+    from core.schema import ArbiterDecision, ClueStatus, MemoryEntry, Slot
+
+    engine = build_engine(runs_dir=tmp_path)
+
+    # 1. Traditional Chinese accusation of red-herring suspects ("陳默", "顧衡") works.
+    for trad_name in ("陳默", "顧衡"):
+        s = engine.new_game(seed=30)
+        s.escape_pending = True
+        r = engine.accuse(s, trad_name)
+        assert r.state.status == GameStatus.ESCAPED
+        assert r.state.ending_reason == "escaped_wrong_accusation"
+
+    # 2. No 4th-wall "（裁判：" leak in player-visible events & no duplicate player event on grant_exit.
+    s2 = engine.new_game(seed=31)
+    s2.player_room = s2.killer_room = "hall"
+    s2.trust, s2.respect, s2.affection = 30, 28, 34
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=True, override_action="grant_exit",
+        override_narration="沈遠微頓片刻，終究鬆口示意可以帶你離開。", reason="內部審核理由",
+    )
+    start_idx = len(s2.events)
+    engine._apply_killer_with_arbiter(
+        s2, KillerOutput(thought="放行。", speech="……"),
+        PlayerAction(action="talk", text="你願意帶我離開這裡嗎？"),
+    )
+    player_evts = [e for e in s2.events[start_idx:] if e.visible_to_player]
+    assert all("（裁判：" not in e.message for e in player_evts)
+    assert sum(1 for e in player_evts if e.event_type in {"arbiter_narration_pivot", "world_proposal_accepted"}) == 1
+
+    # 3. Natural-language confront reachable via preview_intent, logs to conversation_history,
+    #    and only exposes matching topic lie (not unrelated lies).
+    s3 = engine.new_game(seed=32)
+    s3.player_room = s3.killer_room = "hall"
+    s3.clue_status["C05"] = ClueStatus.REVEALED
+    s3.discovered_clues.append("C05")
+    s3.structured_memories.extend([
+        MemoryEntry(id="lie_nurse", kind="lie", actor="killer", topic="is_nurse", summary="自稱護理師", day=1, slot=Slot.MORNING, status="active", weight=3),
+        MemoryEntry(id="lie_victims", kind="lie", actor="killer", topic="never_met_past_victims", summary="不認識受害者", day=1, slot=Slot.MORNING, status="active", weight=3),
+    ])
+    draft = preview_intent(engine, s3, "我拿出採購單質問沈遠").draft
+    assert draft.status == "ready" and draft.steps[0].action == "confront" and draft.steps[0].target == "C05"
+    s3.player_skills["reasoning"] = 20
+    s3 = engine.submit_action(s3, draft.steps[0].player_action()).state
+    assert any("採購單" in t.get("text", "") for t in s3.conversation_history if t.get("speaker") == "player")
+    by_id = {m.id: m.status for m in s3.structured_memories}
+    assert by_id["lie_nurse"] == "exposed"
+    assert by_id["lie_victims"] == "active"  # unrelated lie NOT exposed
+
+    # 4. Offscreen destroy does NOT teleport into player's room; once player leaves,
+    #    targeted search on kitchen_receipts discovers T_C05 and observe T_C05 succeeds.
+    s4 = engine.new_game(seed=33)
+    s4.player_room = "kitchen"
+    s4.killer_room = "hall"
+    s4.clue_status["C05"] = ClueStatus.REVEALED
+    s4.discovered_clues.append("C05")
+    s4.exposed_clues_to_killer.append("C05")
+    engine._finish_slot(s4)
+    assert s4.clue_status["C05"] == ClueStatus.REVEALED  # player was in kitchen -> not teleport-destroyed
+    s4.player_room = "cell"
+    engine._finish_slot(s4)
+    assert s4.clue_status["C05"] == ClueStatus.DESTROYED
+    assert "T_C05" in s4.dynamic_clues
+    s4.player_room = "kitchen"
+    s4.killer_room = "hall"
+    s4.player_skills["observation"] = 20
+    s4 = engine.submit_action(s4, PlayerAction(action="search", target="kitchen_receipts")).state
+    assert "T_C05" in s4.discovered_clues
+    obs = engine.submit_action(s4, PlayerAction(action="observe", target="T_C05"))
+    assert obs.outcome == "executed"
+
+    # 5. grant_item blocks K_EXIT & negated promise is not recorded as active promise.
+    s5 = engine.new_game(seed=34)
+    s5.player_room = s5.killer_room = "hall"
+    engine.arbiter.adjudicate = lambda *a, **k: ArbiterDecision(
+        approved=True, override_action="grant_item", target_id="K_EXIT", reason="測試越權",
+    )
+    rej = engine._apply_killer_with_arbiter(
+        s5, KillerOutput(thought="給她。", speech="拿去。"),
+        PlayerAction(action="talk", text="我們交換條件，把鑰匙給我。", approach="bargain"),
+    )
+    assert "K_EXIT" not in s5.inventory and rej
+    apply_killer_output(
+        s5, engine.case, engine.persona, KillerOutput(speech="隨你。"),
+        PlayerAction(action="talk", text="我不會配合你的安排，也沒答應你什麼。"),
+    )
+    assert not any(m.kind == "promise" and m.actor == "player" for m in s5.structured_memories)

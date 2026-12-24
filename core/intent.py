@@ -204,6 +204,14 @@ def fallback_draft(state: GameState, engine: GameEngine, text: str) -> IntentDra
         target_room = _room_from_text(part, case)
         if target_room is None and (_has(part, ('護理房','护理房')) or re.match(r'(?:我)?(?:回到|返回|回去|回)房[間间]', part)):
             target_room = 'cell'
+        if _has(part, ('對質','对质','質問','质问','拆穿')) or (
+            state.player_room == state.killer_room
+            and _has(part, ('亮出','拿出','出示','攤開','摊开'))
+            and _find_item_or_clue(part, state, case) in state.discovered_clues
+        ):
+            clue_ref = _find_item_or_clue(part, state, case)
+            target_clue = clue_ref if clue_ref in state.discovered_clues else ''
+            steps.append(IntentStep(action='confront', target=target_clue, text=part, source=part, label=f'當面對質：{part}')); continue
         if _has(part, ('分析','推理','比對','比对','整理','梳理')) and _has(part, ('證據','证据','線索','线索','案件')):
             steps.append(IntentStep(action='analyze', source=part, label='分析已知案件線索')); continue
         if _has(part, ('構造圖','构造图','結構圖','结构图','地圖','地图','平面圖','平面图','草圖','草图')) and _has(part, ('畫','画','繪','绘','整理','記錄','记录','查看')):

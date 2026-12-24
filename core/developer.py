@@ -138,7 +138,7 @@ def install_developer_routes(app: FastAPI, store, *, provider: str = "", model: 
             folder=test_root(engine)/test_id
             path=folder/"lab_report.json"
             if folder.is_symlink() or not path.is_file() or path.is_symlink(): raise HTTPException(404,"Test not found")
-            return JSONResponse(scrub(json.loads(path.read_text())),headers=HEADERS)
+            return JSONResponse(scrub(json.loads(path.read_text(encoding="utf-8"))),headers=HEADERS)
 
     @app.get("/developer", dependencies=[Depends(authorize)], include_in_schema=False)
     def page():
