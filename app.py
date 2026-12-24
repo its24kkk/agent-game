@@ -113,8 +113,8 @@ def render_transcript(state: GameState) -> str:
     return "\n\n---\n\n".join(rows)
 
 
-def start_game(seed, profile=None):
-    state = engine.new_game(seed=int(seed if seed is not None else 7), profile=profile)
+def start_game(seed, profile=None, difficulty="normal"):
+    state = engine.new_game(seed=int(seed if seed is not None else 7), profile=profile, difficulty=difficulty)
     status, actions = render(state.model_dump(mode="json"))
     brief = "\n".join(f"- {item}" for item in engine.case.public_brief)
     transcript = f"**開場**\n\n{engine.case.opening}\n\n**當前前提**\n\n{brief}\n\n線人提示：至少需要三條關鍵物證，分別證明嫌疑人身分、犯案手法及與舊案的關聯；其他線索可加強證據鏈。\n\n**角色由 AI 驅動；本作包含囚禁與懸疑暴力題材。**"
@@ -278,6 +278,10 @@ def creation_summary(*values):
 
 
 def create_character(seed, name, height, *values):
+    difficulty = "normal"
+    if len(values) == len(BASE_SKILLS) + 1:
+        difficulty = str(values[-1] or "normal")
+        values = values[:-1]
     try:
         if any(v is None or v != int(v) for v in values):
             raise ValueError("能力點數必須為整數")
@@ -285,7 +289,7 @@ def create_character(seed, name, height, *values):
         profile = PlayerProfile(name=(name or "").strip(), height_min=low, height_max=high, allocation=dict(zip(BASE_SKILLS, map(int, values))))
     except (ValueError, TypeError, AttributeError) as exc:
         raise gr.Error("角色資料尚未完成：請填寫姓名、身高並恰好分配 9 點（單項最終最多 +7）。") from exc
-    state, status, _, transcript = start_game(seed, profile)
+    state, status, _, transcript = start_game(seed, profile, difficulty=difficulty)
     return state, None, status, transcript, "請輸入你的第一個行動。", gr.update(choices=[], value=[], interactive=False), gr.update(interactive=False), gr.update(visible=False), "", gr.update(visible=False), gr.update(visible=True)
 
 
@@ -544,6 +548,11 @@ with gr.Blocks(title="灰牆之後｜開放式 AI 推理乙遊") as demo:
         for key, base in BASE_SKILLS.items():
             points.append(gr.Slider(0, 7-base, value=0, step=1, label=f"{SKILL_LABELS[key]}（基礎 +{base}，額外點數）"))
         budget = gr.Markdown(creation_summary(*([0]*7)))
+        difficulty_choice = gr.Dropdown(
+            choices=[("劇情模式（檢定 -2，寬鬆）", "story"), ("標準模式（推薦）", "normal"), ("硬核模式（檢定 +2，主動重鎖）", "hardcore")],
+            value="normal",
+            label="遊戲難度",
+        )
         seed = gr.Number(value=7, precision=0, label="隨機種子（測試用）")
         start = gr.Button("確認角色並進入遊戲", variant="primary", interactive=False)
         load_saved = gr.Button("繼續此瀏覽器的遊戲")
@@ -563,6 +572,8 @@ with gr.Blocks(title="灰牆之後｜開放式 AI 推理乙遊") as demo:
                         bag_panel=gr.Markdown("")
                     with gr.Tab("筆記"):
                         gr.HTML('<label for="private-notebook">腦內筆記本（僅存於本瀏覽器）</label><textarea id="private-notebook" placeholder="記下你的想法、疑點與推論…" disabled></textarea>')
+                    with gr.Tab("圖鑑"):
+                        gallery_panel=gr.Markdown(engine.profiles.gallery_markdown())
             with gr.Column(scale=5,min_width=0,elem_id="story-col"):
                 transcript=gr.Markdown("尚未開始。",elem_id="story-transcript")
                 with gr.Group(elem_id="composer"):
@@ -613,6 +624,7 @@ with gr.Blocks(title="灰牆之後｜開放式 AI 推理乙遊") as demo:
     preview_outputs = [pending_state, confirmation, selected, confirm]
     exec_outputs = [game_state, pending_state, status_box, transcript, confirmation, selected, confirm, accusation_panel]
     game_state.change(panel_data, inputs=[game_state], outputs=panel_outputs)
+    game_state.change(lambda _: engine.profiles.gallery_markdown(), inputs=[game_state], outputs=[gallery_panel])
     game_state.change(lambda data: gr.update(visible=bool(data and data.get("status") == "paused")), inputs=[game_state], outputs=[resume_paused])
     game_state.change(night_controls,inputs=[game_state],outputs=[night_panel,night_review_panel,night_review_button,night_review_result])
     night_review_button.click(review_night_ui,inputs=[game_state,night_thoughts,pending_state],outputs=[game_state,night_review_result,night_thoughts,pending_state])
@@ -623,7 +635,7 @@ with gr.Blocks(title="灰牆之後｜開放式 AI 推理乙遊") as demo:
         return creation_summary(*values), gr.update(interactive=valid)
     for component in [name, height, *points]:
         component.change(creation_ready, inputs=[name, height, *points], outputs=[budget, start])
-    start.click(create_character, inputs=[seed, name, height, *points], outputs=[*exec_outputs, intent, setup_panel, play_panel]).then(lambda data: data["game_id"], inputs=[game_state], outputs=[browser_save]).then(reconstruction_visibility, inputs=[game_state], outputs=[reconstruction_panel]).then(deferred_ui, inputs=[game_state], outputs=[deferred_panel, deferred_choices])
+    start.click(create_character, inputs=[seed, name, height, *points, difficulty_choice], outputs=[*exec_outputs, intent, setup_panel, play_panel]).then(lambda data: data["game_id"], inputs=[game_state], outputs=[browser_save]).then(reconstruction_visibility, inputs=[game_state], outputs=[reconstruction_panel]).then(deferred_ui, inputs=[game_state], outputs=[deferred_panel, deferred_choices])
     load_saved.click(load_saved_ui, inputs=[browser_save], outputs=[*exec_outputs, intent, setup_panel, play_panel], trigger_mode="once", concurrency_id="game_mutations").then(reconstruction_visibility, inputs=[game_state], outputs=[reconstruction_panel]).then(deferred_ui, inputs=[game_state], outputs=[deferred_panel, deferred_choices])
     resume_paused.click(resume_paused_ui, inputs=[game_state], outputs=exec_outputs, trigger_mode="once", concurrency_id="game_mutations").then(reconstruction_visibility, inputs=[game_state], outputs=[reconstruction_panel]).then(deferred_ui, inputs=[game_state], outputs=[deferred_panel, deferred_choices])
     new_game.click(lambda: (gr.update(visible=True), gr.update(visible=False), ""), outputs=[setup_panel, play_panel, hint_result])
