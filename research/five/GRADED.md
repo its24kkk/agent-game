@@ -1,0 +1,10 @@
+# 分级 GM · 新版研究
+
+下载同一分支的 research/graded.zip，解压后保留 agent-game 与 research 并列。游戏在 agent-game 下按 requirements.txt 安装依赖，使用本地环境变量 LLM_API_KEY，执行 python3 app.py。压缩包不含密钥或真人存档。在线游戏会产生 API 费用。
+
+- 主游戏在 core/story.py 处理分级，core/turn.py 接入行动结算。使用既有游戏 API 配置，离线 stub 不主动生成分级。game.story_grading 默认为 true，可在 config.yaml 的 game 下设置为 false 停用附加评审。
+- 对话、社交、对峙、自由描述和晚间符合条件的行动会触发审查。状态面板显示最近三个非日常判定。特殊归宿出现后选择“接受并结束本局”才会结算。执行下一个有效行动或夜间休息可放弃该选项。死亡、逃离及到期由引擎结算。
+- research/five/graded 存有 12 个合成 JSON 轨迹、summary.csv 逐局摘要、actions.csv 玩家选择、grades.csv 分级裁决。research/five/grade_report.py 离线重建表格，graded.py 默认只做 stub 演练。接口调用时的计数包括重试。未配置授权上限时拒绝联机。
+- 实验在实际引擎上另装 version.py 的记忆与承诺记录器，省略旁白，每日三次模型玩家选择。正式游戏不强制运行该研究记录器。模型玩家只收到可见目标和相邻房间，没有动作示例。自主玩家不是人类被试。
+- 复核可在 agent-game 执行 python3 -m pytest -q。联机复现实验须另建不含已有 graded 数据的研究副本；使用 --live 与环境变量 STUDY_CAP，设置 1200 才启用三种子设计。不要同时启动多个写入同一计数文件的批次。请先确认付费授权。
+- 游戏中的旧存档可以加载。实验版仍没有可直接执行的玩家击杀工具，不能凭一句叙述改写角色生死。自选结局验证事件编号及双方参与，是否真正同意仍需阅读原文核实。

@@ -25,6 +25,7 @@ class Slot(str, Enum):
 class GameStatus(str, Enum):
     ONGOING = "ongoing"
     ESCAPED = "escaped"
+    SPECIAL = "special"
     DEAD = "dead"
     TIMEOUT = "timeout"
     PAUSED = "paused"
@@ -448,6 +449,9 @@ class WorldFixture(StrictModel):
 
 
 class GameState(StrictModel):
+    story_threads: list[dict[str, Any]] = Field(default_factory=list)
+    story_reviews: list[dict[str, Any]] = Field(default_factory=list)
+    story_offer: dict[str, Any] | None = None
     game_id: str = Field(default_factory=lambda: str(uuid4()))
     seed: int = 0
     experiment_group: str = "full"

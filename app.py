@@ -79,6 +79,10 @@ def render(state_data):
         lines.append(f"**已找到離開方式：{state.escape_route}。你可以作出指認。**")
     if state.status != GameStatus.ONGOING:
         lines.append(f"**結局：{state.status.value} · {state.ending_reason}**")
+    if state.story_threads:
+        labels={"turn":"轉折","relationship":"關係","route":"支線","offer":"可選結局"}
+        for thread in state.story_threads[-3:]:
+            lines.append(f"第 {thread['day']} 天 · {labels.get(thread['level'],'記事')} · {thread['title']}")
     actions = available_actions(state, engine.case)
     action_text = "\n".join(f"- `{a['action']} {a.get('target','')}` — {a['description']}" for a in actions)
     action_text += "\n\n> 最多五天；每天上午、下午、晚上各一個時段，每時段最多三次主要行動。同一對話／電話會話最多八輪，整段只計一次主要行動；掛斷電話或切換行動後結束會話。每晚可私人整理案件並選擇休息或一次額外行動。普通走路每段約 2 分鐘，普通拾取／收放約 1 分鐘，不扣主要行動；搜索、危險行動、大喊及互動仍按規則結算。自由行動可組合場景材料，檢定可能成功或失敗。"
@@ -439,6 +443,11 @@ def review_night_ui(data,thoughts,pending_data):
         pending_data=dict(pending_data,state_digest=digest(result.state))
     return result.state.model_dump(mode="json"),result.player_message,gr.update(value="" if result.outcome=="executed" else thoughts),pending_data
 
+def story_accept_ui(data):
+    result=engine.accept_story(GameState.model_validate(data))
+    state=result.state
+    return state.model_dump(mode="json"),None,render(state.model_dump(mode="json"))[0],render_transcript(state),result.player_message,gr.update(choices=[],value=[],interactive=False),gr.update(interactive=False),gr.update(visible=state.escape_pending)
+
 def end_night_ui(data):
     result=engine.finish_night(GameState.model_validate(data))
     state=result.state
@@ -586,6 +595,7 @@ with gr.Blocks(title="灰牆之後｜開放式 AI 推理乙遊") as demo:
                         with gr.Row(elem_id="confirm-buttons"):
                             confirm=gr.Button("確認執行",variant="primary",interactive=False)
                             cancel=gr.Button("取消／修改")
+                    story_accept_button=gr.Button("接受特殊結局",visible=False)
                     with gr.Group(visible=False,elem_id="night-panel") as night_panel:
                         gr.Markdown("**夜間階段**　可進行一次額外主要事件；普通移動、平常收放及感知不扣事件額度，或在當前位置休息。案件整理在證據欄，不耗回合。")
                         finish_night_button=gr.Button("原地休息／結束夜晚",variant="primary")
@@ -623,6 +633,8 @@ with gr.Blocks(title="灰牆之後｜開放式 AI 推理乙遊") as demo:
     panel_outputs=[clock_bar,player_panel,bag_panel,environment_panel,person_panel,evidence_panel,map_panel]
     preview_outputs = [pending_state, confirmation, selected, confirm]
     exec_outputs = [game_state, pending_state, status_box, transcript, confirmation, selected, confirm, accusation_panel]
+    game_state.change(lambda d: gr.update(visible=bool(d and d.get("story_offer") and d.get("status")=="ongoing" and not d.get("escape_pending") and not d.get("escape_chance")),value="接受並結束本局 · "+((d or {}).get("story_offer") or {}).get("title","")),inputs=[game_state],outputs=[story_accept_button])
+    story_accept_button.click(story_accept_ui,inputs=[game_state],outputs=exec_outputs,trigger_mode="once",concurrency_id="game_mutations")
     game_state.change(panel_data, inputs=[game_state], outputs=panel_outputs)
     game_state.change(lambda _: engine.profiles.gallery_markdown(), inputs=[game_state], outputs=[gallery_panel])
     game_state.change(lambda data: gr.update(visible=bool(data and data.get("status") == "paused")), inputs=[game_state], outputs=[resume_paused])

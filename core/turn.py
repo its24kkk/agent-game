@@ -114,7 +114,31 @@ class GameEngine:
 
     def submit_action(self, state: GameState, action: PlayerAction) -> TurnResult:
         with self._lock_for(state.game_id):
-            return self._submit_action_locked(state, action)
+            result = self._submit_action_locked(state, action)
+            s = result.state
+            if action.action != "map" and result.outcome == "executed" and self.config.get("game",{}).get("story_grading",True):
+                s.story_offer = None
+                if self.killer.gateway.provider and (action.action in {"talk","social","confront","freeform"} or s.slot==Slot.EVENING):
+                    self.review_story(s,[action.action,action.text,result.player_message[:180]])
+                elif s.story_reviews:
+                    self.store.save_snapshot(s)
+            return result
+
+    def review_story(self, state, attempt):
+        from .story import review
+        with self._lock_for(state.game_id):
+            row = review(self,state,attempt)
+            if row is not None:
+                self.store.save_snapshot(state)
+            return row
+
+    def accept_story(self,state):
+        from .story import accept
+        with self._lock_for(state.game_id):
+            latest = self.store.load_latest(state.game_id)
+            if latest is None or latest.story_offer != state.story_offer or latest.status != GameStatus.ONGOING:
+                return TurnResult(state=latest or state, outcome="rejected", player_message="此結局選項已失效。")
+            return accept(self,latest)
 
     def _submit_action_locked(self, state: GameState, action: PlayerAction) -> TurnResult:
         if action.action == "map":
@@ -785,6 +809,7 @@ class GameEngine:
     def _finish_night_locked(self,state: GameState) -> TurnResult:
         if not state.night_pending or state.status!=GameStatus.ONGOING or state.escape_pending:
             return TurnResult(state=state,outcome="rejected",player_message="目前不在可結算的夜間階段。")
+        state.story_offer=None
         start=len(state.events)
         self._record(state,"player","night_rest","你選擇在當前位置結束今晚的行動。",player=True,killer=state.player_room==state.killer_room)
         self._advance_time(state,max(0,state.day*3*self.slot_length_minutes-1-state.elapsed_minutes))

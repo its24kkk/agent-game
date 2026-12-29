@@ -147,7 +147,7 @@ class ProfileStore:
         data = self.load()
         unlocked = data.get("unlocked_endings", {})
         lines = [
-            f"### 结局图鉴（已解锁 {len(unlocked)}/{len(ENDING_CATALOG)}）",
+            f"### 结局图鉴（已解锁 {len(set(unlocked) & set(ENDING_CATALOG))}/{len(ENDING_CATALOG)}）",
             f"累计完成局数：**{data.get('total_games', 0)}**　｜　最快完整定罪：**{data.get('best_conviction_day') or '—'} 天**",
         ]
         for key, meta in ENDING_CATALOG.items():
@@ -156,4 +156,7 @@ class ProfileStore:
                 lines.append(f"- ✅ **{meta['title']}**（达成 {info.get('count', 1)} 次，最近第 {info.get('last_day', '?')} 天）")
             else:
                 lines.append(f"- 🔒 **？？？** — *提示：{meta['hint']}*")
+        for key in unlocked:
+            if key.startswith("special_"):
+                lines.append(f"- ✅ 自選結局 · {key[8:]}")
         return "\n".join(lines)
