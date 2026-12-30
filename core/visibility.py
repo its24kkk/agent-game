@@ -129,6 +129,8 @@ def killer_view(state: GameState, case: CaseData, persona: dict[str, Any], trigg
         "memory_summaries": state.memory_summaries[-3:],
         "structured_memories": select_memories_for_view(state.structured_memories),
         "known_facts": state.known_facts[-10:],
+        "agreements": state.agreements[-6:],
+        "commitment_rule":"依據承諾狀態與當前門鎖決定行動。未完成須使用工具，未完成前不得聲稱已完成。",
         **({"shared_story_context":[t for t in state.story_threads[-4:] if set(t["sources"]) <= {x.sequence for x in state.events if x.visible_to_killer}]} if state.story_threads else {}),
         "recent_conversation": conversation,
         "visible_events": visible_events,

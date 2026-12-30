@@ -26,7 +26,7 @@ def test_continues(setup,title,monkeypatch):
 def test_grades(setup,level,monkeypatch):
  e,s=setup
  ids=[x.sequence for x in s.events[-2:]]
- monkeypatch.setattr(e.killer.gateway,'generate_json',lambda *a,**kw:Ruling(level=level,title='共守承諾',reason='雙方同意',sources=ids))
+ monkeypatch.setattr(e.killer.gateway,'generate_json',lambda *a,**kw:Ruling(phase='due' if level=='offer' else 'none',terms='自願相伴',mutual=True,settled=level=='offer',level=level,title='共守承諾',reason='雙方同意',sources=ids))
  assert e.review_story(s,[])['level']==level
  assert s.status==GameStatus.ONGOING
  r=e.accept_story(s)
@@ -37,7 +37,7 @@ def test_grades(setup,level,monkeypatch):
 def test_optional_is_explicit_and_idempotent(setup,monkeypatch):
  e,s=setup
  ids=[x.sequence for x in s.events[-2:]]
- monkeypatch.setattr(e.killer.gateway,'generate_json',lambda *a,**kw:Ruling(level='offer',title='新生活',reason='彼此同意',sources=ids))
+ monkeypatch.setattr(e.killer.gateway,'generate_json',lambda *a,**kw:Ruling(phase='due',terms='共同生活',mutual=True,settled=True,level='offer',title='新生活',reason='彼此同意',sources=ids))
  e.review_story(s,[])
  assert s.status==GameStatus.ONGOING
  assert e.accept_story(s).state.status==GameStatus.SPECIAL
@@ -65,3 +65,57 @@ def test_turn_hook(setup,monkeypatch):
  assert r.state.status==GameStatus.ONGOING
  assert r.state.story_threads[-1]['level']=='relationship'
  assert e.submit_action(r.state,PlayerAction(action='wait')).outcome=='executed'
+
+@pytest.mark.parametrize('effect,title',[('accord','我們的第一場約會'),('accord','一起經營旅店'),('depart','兩人搭上夜車')])
+def test_voluntary_outcome(setup,monkeypatch,effect,title):
+ e,s=setup
+ s.player_room=s.killer_room='hall'
+ ids=[x.sequence for x in s.events[-2:]]
+ v=Ruling(level='offer',effect=effect,title=title,terms=title,mutual=True,settled=True,phase='due',sources=ids,reason='共同決定')
+ monkeypatch.setattr(e.killer.gateway,'generate_json',lambda *a,**kw:v)
+ e.review_story(s,[])
+ assert s.status==GameStatus.ONGOING
+ result=e.accept_story(s)
+ assert result.state.ending_reason=='special_'+title
+ if effect=='depart':
+  assert not result.state.door_locked['exit']
+  assert result.state.player_room==result.state.killer_room=='exit'
+  assert result.state.world_flags['departed_together']
+
+def test_permit_and_position(setup):
+ from core.consequence import sync
+ e,s=setup
+ s.killer_room=s.player_room='kitchen'
+ s.world_flags['killer_offered_exit']=True
+ sync(s,e.case,e.persona)
+ assert s.door_locked['exit']
+ s.killer_room=s.player_room='hall'
+ sync(s,e.case,e.persona.model_copy(update={'killer_keys':[]}))
+ assert s.door_locked['exit']
+ sync(s,e.case,e.persona)
+ assert not s.door_locked['exit']
+ sync(s,e.case,e.persona)
+ assert sum(ev.event_type=='pact_unlock' for ev in s.events)==1
+
+def test_bad_offer_does_not_end(setup,monkeypatch):
+ e,s=setup
+ ids=[x.sequence for x in s.events[-2:]]
+ monkeypatch.setattr(e.killer.gateway,'generate_json',lambda *a,**kw:Ruling(level='offer',title='臨時碰面',reason='尚未同意',sources=ids))
+ e.review_story(s,[])
+ assert not s.story_offer and s.status==GameStatus.ONGOING
+
+def test_counter_rolls(setup,monkeypatch):
+ from core.consequence import Conflict
+ e,s=setup
+ s.killer_room=s.player_room='hall'
+ monkeypatch.setattr(e.killer.gateway,'generate_json',lambda *a,**kw:Conflict(allowed=True,title='暴雨過後',reason='直接衝突'))
+ a=PlayerAction(action='counter',text='我反擊')
+ assert e.submit_action(s,a).outcome=='rejected'
+ s.conflict_warning_count=1
+ outcomes=set()
+ for i in range(20):
+  b=s.model_copy(deep=True);b.seed=i
+  r=e.submit_action(b,a)
+  outcomes.add(r.state.status)
+  assert r.state.world_flags['npc_dead']==(r.state.status==GameStatus.SPECIAL)
+ assert outcomes=={GameStatus.DEAD,GameStatus.SPECIAL}

@@ -79,6 +79,13 @@ def render(state_data):
         lines.append(f"**已找到離開方式：{state.escape_route}。你可以作出指認。**")
     if state.status != GameStatus.ONGOING:
         lines.append(f"**結局：{state.status.value} · {state.ending_reason}**")
+    if state.agreements:
+        lines.append("**約定紀錄**")
+        for pact in state.agreements[-4:]:
+            phase={"pending":"待履行","due":"待核驗","fulfilled":"已履行","ready":"待確認","accepted":"已接受","cancelled":"已撤回"}.get(pact["status"],"未定")
+            lines.append(f"{phase} · {pact['terms']}")
+    if state.world_flags.get("killer_offered_exit"):
+        lines.append("已獲放行 · 正門"+("仍鎖住" if state.door_locked.get("exit") else "已解鎖"))
     if state.story_threads:
         labels={"turn":"轉折","relationship":"關係","route":"支線","offer":"可選結局"}
         for thread in state.story_threads[-3:]:

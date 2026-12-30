@@ -1927,7 +1927,8 @@ def apply_killer_output(
             item.id in persona.killer_keys and door in item.opens
             for item in all_items(state, case)
         )
-        if door in state.door_locked and state.door_locked[door] and owns_key:
+        from .consequence import reachable
+        if door in state.door_locked and state.door_locked[door] and owns_key and reachable(state,case,door):
             state.door_locked[door] = False
             state.killer_authorized_doors[door] = state.day
             _emit_arbiter_pivot(state, persona, "unlock_door", arbiter_decision.override_narration, same_room)
@@ -2060,6 +2061,8 @@ def apply_killer_output(
                     "accepted": True, "message": message,
                 })
 
+    from .consequence import sync
+    sync(state,case,persona)
     return rejected
 
 

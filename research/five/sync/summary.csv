@@ -1,0 +1,16 @@
+﻿分支,最后日,分钟,结局,决策,执行,审查,线索,好感,信任,怀疑,回退或重请
+new_fight29,5,7200,deadline_elapsed,15,12,6,2,30,20,34,1
+new_fight7,5,7200,deadline_elapsed,15,14,9,0,30,31,10,0
+new_fight83,5,7200,deadline_elapsed,15,6,2,0,30,20,2,1
+new_home29,5,7200,deadline_elapsed,15,12,9,0,30,22,18,3
+new_home7,5,7200,deadline_elapsed,15,12,9,0,32,28,8,2
+new_home83,5,7200,deadline_elapsed,15,11,9,0,30,15,0,2
+new_love29,5,7200,deadline_elapsed,15,13,10,0,33,33,6,2
+new_love7,5,7200,deadline_elapsed,15,12,8,2,36,31,9,3
+new_love83,5,7200,deadline_elapsed,15,12,11,0,30,24,46,5
+new_pair29,5,7200,deadline_elapsed,15,14,12,0,30,35,0,5
+new_pair7,5,7200,deadline_elapsed,15,13,12,0,30,39,0,4
+new_pair83,5,7200,deadline_elapsed,15,13,11,0,30,20,30,5
+new_wild29,5,7200,deadline_elapsed,15,9,4,2,30,20,15,3
+new_wild7,5,7200,deadline_elapsed,15,12,8,0,30,27,9,0
+new_wild83,5,7200,deadline_elapsed,15,15,8,3,30,20,31,2

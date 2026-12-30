@@ -114,13 +114,18 @@ class GameEngine:
 
     def submit_action(self, state: GameState, action: PlayerAction) -> TurnResult:
         with self._lock_for(state.game_id):
+            if action.action=="counter":
+                from .consequence import counter
+                return counter(self,state,action)
             result = self._submit_action_locked(state, action)
             s = result.state
             if action.action != "map" and result.outcome == "executed" and self.config.get("game",{}).get("story_grading",True):
+                from .consequence import sync
+                sync(s,self.case,self.persona)
                 s.story_offer = None
                 if self.killer.gateway.provider and (action.action in {"talk","social","confront","freeform"} or s.slot==Slot.EVENING):
                     self.review_story(s,[action.action,action.text,result.player_message[:180]])
-                elif s.story_reviews:
+                elif s.story_reviews or s.agreements:
                     self.store.save_snapshot(s)
             return result
 

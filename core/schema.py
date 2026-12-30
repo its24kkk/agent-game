@@ -353,6 +353,7 @@ class PlayerAction(StrictModel):
         "express",
         "presence",
         "hangup",
+        "counter",
     ]
     target: str | None = Field(default=None, max_length=200)
     text: str | None = Field(default=None, max_length=1000)
@@ -451,6 +452,7 @@ class WorldFixture(StrictModel):
 class GameState(StrictModel):
     story_threads: list[dict[str, Any]] = Field(default_factory=list)
     story_reviews: list[dict[str, Any]] = Field(default_factory=list)
+    agreements: list[dict[str, Any]] = Field(default_factory=list)
     story_offer: dict[str, Any] | None = None
     game_id: str = Field(default_factory=lambda: str(uuid4()))
     seed: int = 0

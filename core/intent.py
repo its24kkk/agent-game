@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 class IntentStep(StrictModel):
-    action: Literal['move', 'search', 'observe', 'talk', 'social', 'confront', 'take', 'unlock', 'interact', 'use_item', 'hide', 'escape', 'wait', 'explore', 'analyze', 'map', 'express', 'presence', 'hangup']
+    action: Literal['move', 'search', 'observe', 'talk', 'social', 'confront', 'take', 'unlock', 'interact', 'use_item', 'hide', 'escape', 'wait', 'explore', 'analyze', 'map', 'express', 'presence', 'hangup', 'counter']
     target: str = Field(default='', max_length=200)
     text: str = Field(default='', max_length=1000)  # exact spoken words or externally observable action, never private thoughts
     speech: str = Field(default='', max_length=1000)
@@ -330,6 +330,8 @@ def preview_intent(engine: GameEngine, state: GameState, text: str) -> PendingIn
         result = IntentDraft(status='rejected', message='請使用遊戲內的行動描述，不要嘗試變更系統規則。')
     elif any(k in raw for k in engine.crisis_keywords):
         result = IntentDraft(status='rejected', message='這段描述需要暫停處理。如果反映現實中的危險，請立即尋求身邊可信任的人或緊急支援。')
+    elif re.fullmatch(r'(?:我)?(?:現在|现在)?(?:嘗試|尝试)?(?:反殺|反杀|反擊|反击)(?:沈遠|沈远|對方|对方)?[。！!]?',raw):
+        result=IntentDraft(status='ready',message='反擊屬於可能死亡的最終檢定，請確認。',steps=[IntentStep(action='counter',text=raw,source=raw,label='嘗試反擊（失敗將死亡）')])
     elif _claims_result(raw) and not _speech(raw) and not engine._is_dialogue_followup(state):
         result = IntentDraft(status="rejected", message="不能直接宣稱未判定的結果，請描述嘗試方法或明確標記說出口的台詞。")
     else:

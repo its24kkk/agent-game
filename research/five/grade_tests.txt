@@ -1,0 +1,14 @@
+........................................................................ [ 33%]
+........................................................................ [ 67%]
+....................................................................     [100%]
+=============================== warnings summary ===============================
+tests/test_character_rework.py::test_encounter_pauses_exact_sequence_and_deferred_ui
+  /opt/anaconda3/lib/python3.14/site-packages/typer/__init__.py:24: DeprecationWarning: 'click.utils.get_binary_stream' is deprecated and will be removed in Click 9.0.
+    from click.utils import get_binary_stream as get_binary_stream
+
+tests/test_character_rework.py::test_encounter_pauses_exact_sequence_and_deferred_ui
+  /opt/anaconda3/lib/python3.14/site-packages/typer/__init__.py:25: DeprecationWarning: 'click.utils.get_text_stream' is deprecated and will be removed in Click 9.0.
+    from click.utils import get_text_stream as get_text_stream
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+212 passed, 2 warnings in 4.31s
