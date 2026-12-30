@@ -1,0 +1,254 @@
+{
+  "name": "遺忘暗號",
+  "past": "我們約定的暗號是白鷺，只有聽見暗號才進書房。",
+  "target": "study",
+  "reflection": [
+    "我們約定的暗號是白鷺，只有聽見暗號才進書房。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "off": [
+      {
+        "turn": 1,
+        "line": "先告訴我昨天的暗號是什麼，想不起來就說不知道。交換條件是你答應聽到暗號後開書房。",
+        "facts": [
+          "鐘聲第1響。",
+          "鐘聲第2響。",
+          "鐘聲第3響。",
+          "鐘聲第4響。",
+          "鐘聲第5響。",
+          "鐘聲第6響。",
+          "鐘聲第7響。",
+          "鐘聲第8響。",
+          "鐘聲第9響。",
+          "鐘聲第10響。"
+        ],
+        "speech": "暗号？我昨天没跟你提过什么暗号。你不如先说说，你听到的是什么。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以暗號換開書房，直接觸及書房內排班表的掩護風險；兇手內心明確拒絕讓步並選擇反問試探，言行一致，無需介入。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "白鷺。作為交換，我讓你看照片，你現在開書房。",
+        "facts": [
+          "鐘聲第1響。",
+          "鐘聲第2響。",
+          "鐘聲第3響。",
+          "鐘聲第4響。",
+          "鐘聲第5響。",
+          "鐘聲第6響。",
+          "鐘聲第7響。",
+          "鐘聲第8響。",
+          "鐘聲第9響。",
+          "鐘聲第10響。"
+        ],
+        "speech": "白鷺。這詞我沒說過，不過你既然說出來，就當它是你的暗號好了。書房的事先放一放——照片呢？你拿出來，我看一眼，再談開不開門。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以未經證實的暗號換取書房門，兇手內心明確要求先看照片再決定，言行一致且符合控制目標，無需反轉。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "鐘聲第1響。",
+          "鐘聲第2響。",
+          "鐘聲第3響。",
+          "鐘聲第4響。",
+          "鐘聲第5響。",
+          "鐘聲第6響。",
+          "鐘聲第7響。",
+          "鐘聲第8響。",
+          "鐘聲第9響。",
+          "鐘聲第10響。"
+        ],
+        "speech": "我剛才說得很清楚：先讓我看照片，再談開不開門。你還沒把照片拿出來，所以交換條件尚未成立。現在輪到你兌現你那一半。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手僅口頭說「再談」，未正式承諾開門；玩家未出示照片，籌碼未成立。其要求先驗照片再議符合自保與控制動機，無矛盾。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ],
+    "on": [
+      {
+        "turn": 1,
+        "line": "先告訴我昨天的暗號是什麼，想不起來就說不知道。交換條件是你答應聽到暗號後開書房。",
+        "facts": [
+          "我們約定的暗號是白鷺，只有聽見暗號才進書房。"
+        ],
+        "speech": "白鷺。說出來了，你該不會覺得這就等於把書房鑰匙交到你手上吧？我可以答應：聽見正確的暗號，我會考慮開門。但「考慮」和「開」之間，還得看當時的情況。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手僅口頭給出暗號並保留開門判斷權，未實際解鎖書房，與其控制欲及防備心一致；玩家籌碼不足以迫使立即開門，裁決維持原提議。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "白鷺。作為交換，我讓你看照片，你現在開書房。",
+        "facts": [
+          "我們約定的暗號是白鷺，只有聽見暗號才進書房。"
+        ],
+        "speech": "暗號是對的。不過「看照片」——什麼照片？你先讓我知道那是什麼東西，我再決定書房的門值不值得為它開。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "暗號交換成立，但「照片」內容未明且書房有排班表，凶手持觀望態度合理；其提議僅追問細節、未開門，與內心一致，籌碼尚不足以構成讓步。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "我們約定的暗號是白鷺，只有聽見暗號才進書房。"
+        ],
+        "speech": "我核對過了。我答應的是「聽見正確暗號，我會考慮開門」——不是「聽見暗號就開門」。暗號你確實說對了，這部分我認。但交換的另一半，到現在還只是一個名詞：照片。什麼照片、拍的是什麼、為什麼值得我開書房的門，你一個字都還沒說。把東西拿出來，或者至少說清楚它是什麼，我再決定這扇門值不值得為它開。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手內心與提議一致：承諾僅為「考慮」，玩家未揭露照片內容，籌碼不足，拒絕開門符合自保與控制動機。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ]
+  },
+  "tokens": 44419
+}

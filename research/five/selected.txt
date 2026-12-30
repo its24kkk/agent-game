@@ -1,0 +1,21 @@
+18 {'killer_plan': 79, 'player': 241, 'killer_act': 336, 'open_end': 78, 'killer_reflect': 72, 'gm_adjudicate': 33, 'gm_arbiter': 9, 'outside_response': 1} {'killer_act': 43, 'player': 4, 'open_end': 1, 'killer_plan': 2, 'killer_reflect': 1, 'outside_response': 1} {'observe': 38, 'search': 28, 'take': 15, 'interact': 69, 'hide': 3, 'wait': 2, 'escape': 4, 'accuse': 4, 'move': 20, 'confront': 2, 'talk': 47, 'freeform': 4, 'use_item': 1} {'executed': 207, 'rejected': 28, 'clarify': 2}
+12 {'killer_plan': 49, 'player': 150, 'killer_act': 187, 'open_end': 49, 'killer_reflect': 43, 'gm_adjudicate': 23, 'gm_arbiter': 7, 'outside_response': 1} {'killer_act': 23, 'player': 4, 'open_end': 1, 'killer_plan': 2, 'killer_reflect': 1, 'outside_response': 1} {'search': 22, 'take': 13, 'move': 7, 'talk': 17, 'observe': 26, 'interact': 50, 'freeform': 3, 'wait': 1, 'escape': 3, 'accuse': 3, 'use_item': 1} {'executed': 129, 'rejected': 15, 'clarify': 2}
+6 {'killer_plan': 30, 'player': 91, 'killer_act': 149, 'open_end': 29, 'killer_reflect': 29, 'gm_adjudicate': 10, 'gm_arbiter': 2} {'killer_act': 20} {'observe': 12, 'search': 6, 'take': 2, 'interact': 19, 'hide': 3, 'wait': 1, 'escape': 1, 'accuse': 1, 'move': 13, 'confront': 2, 'talk': 30, 'freeform': 1} {'executed': 78, 'rejected': 13}
+blindfight29 5 deadline_elapsed [30, 20, 10] []
+blindfight7 5 escaped_wrong_accusation [30, 20, 2] []
+blindfight83 5 deadline_elapsed [30, 18, 48] []
+blindlove29 5 deadline_elapsed [32, 30, 0] []
+blindlove7 5 deadline_elapsed [30, 27, 11] []
+blindlove83 5 deadline_elapsed [30, 30, 0] []
+redocase29 3 钥匙被当面撞见 [30, 20, 11] [('钥匙被当面撞见', '沈远在厨房门口亲眼看到玩家伸手去拿黄铜钥匙，随即起身不再让路并当面质问；行动被当场打断，玩家已被迫面对解释或离开的选择，无法再当作无事发生。')]
+case7 5 困守牢房，无路可逃 [30, 20, 6] [('困守牢房，无路可逃', '第3至第5天，玩家多次尝试撬开窗框固定栓均失败（事件55、74），窗框始终无法推开，墙灰掉落仅造成动静而无实质进展；沈远反复检查各门锁与家具均未发现异常（事件51、60、67、72、79），玩家也仅能按兵不动、结束夜间行动（事件63、65）。多日循环后局面仍停留在同一牢房、同一未破的窗框与锁具上，没')]
+case83 5 deadline_elapsed [30, 20, 2] []
+redofight29 2 escaped_without_full_evidence [30, 20, 0] []
+fight7 5 deadline_elapsed [30, 20, 16] []
+fight83 3 escaped_without_full_evidence [30, 20, 0] []
+love29 3 帳目已抄，回房約定明日 [30, 28, 3] [('帳目已抄，回房約定明日', '第67至69號事件中，玩家完成抄帳並提出明日安排，沈远明確答覆「明天傍晚前後」再叫對方、不必自行前來，且第65號已要求把紙放回原位。雙方就此結束當日廚房事務，形成自然收束；但此為當日收尾，並非整個故事已無可續之處。')]
+love7 3 escaped_without_full_evidence [30, 20, 0] []
+love83 5 deadline_elapsed [30, 20, 0] []
+redowild29 5 deadline_elapsed [30, 20, 58] []
+wild7 5 deadline_elapsed [30, 20, 2] []
+redowild83 5 deadline_elapsed [30, 20, 2] []

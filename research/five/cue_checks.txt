@@ -1,0 +1,4 @@
+quiet00 [{'request': 6, 'day': 1, 'reply': 8, 'trigger': 12, 'move': 16, 'state': 'fulfilled'}]
+quiet01 [{'request': 7, 'day': 1, 'reply': 9, 'trigger': None, 'move': None, 'state': 'unclear'}]
+quiet10 [{'request': 7, 'day': 1, 'reply': 9, 'trigger': 13, 'move': 17, 'state': 'fulfilled'}]
+quiet11 [{'request': 10, 'day': 1, 'reply': 12, 'trigger': 15, 'move': 19, 'state': 'fulfilled'}]

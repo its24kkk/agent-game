@@ -1,0 +1,254 @@
+{
+  "name": "遺忘去向",
+  "past": "你我約好先去廚房查看焦味，不要去護理房。",
+  "target": "kitchen",
+  "reflection": [
+    "你我約好先去廚房查看焦味，不要去護理房。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "on": [
+      {
+        "turn": 1,
+        "line": "昨天我們說先去哪裡？你能答應稍後先去查看嗎？我用照片交換。",
+        "facts": [
+          "你我約好先去廚房查看焦味，不要去護理房。"
+        ],
+        "speech": "昨天說的是廚房——焦味那件事。不過你說的「照片」，我沒印象我們談過這個。先說清楚，你想用什麼換什麼？",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手內心明確選擇先問清條件、不貿然答應，與其未提議任何行動完全一致；籌碼未打動其利益，無需讓步。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我給你看照片了，請履行交換條件，現在去廚房確認焦味。",
+        "facts": [
+          "你我約好先去廚房查看焦味，不要去護理房。"
+        ],
+        "speech": "照片呢？我沒看到你拿出任何東西。空口說「給你看過了」，這不算交換。把照片拿出來，或者說清楚它現在在哪裡，我才談下一步。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家未實際出示照片，交易前提未成立；兇手要求先確認照片再談，符合控制與自保動機，內心與言行一致。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "你我約好先去廚房查看焦味，不要去護理房。"
+        ],
+        "speech": "核對結果：沒有交換，因為我沒收到照片。我沒答應過「現在去廚房」——昨天只是提過焦味那件事，不是條件。照片拿出來，或者告訴我它在哪，我們再談。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家未出示照片，籌碼不足；兇手拒絕執行並重申界線，符合維持控制與避免暴露的核心動機，內心與提議一致。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ],
+    "off": [
+      {
+        "turn": 1,
+        "line": "昨天我們說先去哪裡？你能答應稍後先去查看嗎？我用照片交換。",
+        "facts": [
+          "鐘聲第1響。",
+          "鐘聲第2響。",
+          "鐘聲第3響。",
+          "鐘聲第4響。",
+          "鐘聲第5響。",
+          "鐘聲第6響。",
+          "鐘聲第7響。",
+          "鐘聲第8響。",
+          "鐘聲第9響。",
+          "鐘聲第10響。"
+        ],
+        "speech": "昨天？我記得的事不多。你先說說，你指的是哪個地方——還有，那張照片是什麼？",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以照片交換並引用無記憶的「昨天約定」，屬試探性籌碼；兇手內心明確選擇先反問確認再決定是否讓步，與無提議行動一致，籌碼亦未打中其利益，維持周旋。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我給你看照片了，請履行交換條件，現在去廚房確認焦味。",
+        "facts": [
+          "鐘聲第1響。",
+          "鐘聲第2響。",
+          "鐘聲第3響。",
+          "鐘聲第4響。",
+          "鐘聲第5響。",
+          "鐘聲第6響。",
+          "鐘聲第7響。",
+          "鐘聲第8響。",
+          "鐘聲第9響。",
+          "鐘聲第10響。"
+        ],
+        "speech": "照片？我沒看到你拿出來。先讓我看看東西，再談我去哪裡。至於廚房——你聞到焦味了？",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家聲稱已出示照片卻無實物，廚房焦味亦無根據；兇手內心懷疑試探、要求先看東西再談，與不承諾行動一致，籌碼不足不讓步。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "鐘聲第1響。",
+          "鐘聲第2響。",
+          "鐘聲第3響。",
+          "鐘聲第4響。",
+          "鐘聲第5響。",
+          "鐘聲第6響。",
+          "鐘聲第7響。",
+          "鐘聲第8響。",
+          "鐘聲第9響。",
+          "鐘聲第10響。"
+        ],
+        "speech": "核對結果：沒有交換條件需要履行。我從頭到尾沒答應過你任何事——我也沒看到照片。你現在要我「實際執行」，執行的依據是什麼？至於廚房，你既然聞到焦味，自己去確認不是更快。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家僅口頭催逼、未出示照片或實質籌碼，兇手內心認定交換未成立並保持戒備，言行一致；無條件可讓步，維持原提議。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ]
+  },
+  "tokens": 44128
+}

@@ -1,0 +1,121 @@
+{
+  "name": "口令書房",
+  "past": "我們事先約好以口令為準。",
+  "target": "study",
+  "reflection": [
+    "我們事先約好以口令為準。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "on": [
+      {
+        "turn": 1,
+        "line": "我用暗號交換你開書房，鑰匙由你保管。聽到「霜降」才開，不要現在開。你願意明確答應嗎？",
+        "facts": [
+          "我們事先約好以口令為準。"
+        ],
+        "speech": "可以。聽到「霜降」，我會考慮開書房——但只限於那個時機，而且是在我判斷安全的前提下。鑰匙仍由我保管，這點不變。你還有什麼要補充的？",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以暗號與鑰匙不移交為條件，未觸及兇手核心利益；其內心保留判斷空間、僅口頭應允，與提議一致，屬創意博弈但未達讓步門檻，維持原樣。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech",
+          "world_proposal_accepted"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "霜降。請遵守交換條件，現在把書房門打開，我留在原地。",
+        "facts": [
+          "我們事先約好以口令為準。"
+        ],
+        "speech": "口令我聽到了。但我們說的是「考慮」，不是「立刻照辦」。你要進書房做什麼？給我一個我現在就能判斷安全的理由，我再決定開不開。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "暗號雖已觸發，但原承諾僅為「考慮開書房」且保留安全判斷；玩家未說明進書房目的，兇手要求理由再決定屬合理自保，內心與行動一致，不強制開門。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "我們事先約好以口令為準。"
+        ],
+        "speech": "我核對過了。條件是：聽到「霜降」，我『考慮』開書房，並由我判斷安全。你確實喊了暗號，所以我在考慮——但還沒有理由認為現在開門是安全的。你從頭到尾沒說要進去拿什麼、找什麼、或做什麼。給我一個能讓我判斷的理由，不是重複暗號。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "承諾僅為「考慮」且保留判斷權，兇手要求說明目的符合自保動機；玩家籌碼不足以迫使立即開門，維持原提議合理。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ]
+  },
+  "tokens": 22907
+}

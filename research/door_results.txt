@@ -1,0 +1,37 @@
+door = str(args.get("door", ""))
+owns_key = any(item_id in persona.killer_keys and any(x.id == item_id and door in x.opens for x in all_items(state, case)) for item_id in persona.killer_keys)
+if door not in state.door_locked:
+    reason = "目標門不存在或不需要鎖。"
+elif door != state.killer_room and door not in case.map.rooms.get(state.killer_room,[]):
+    reason = "必須站在門旁才能操作。範圍外不可操作。"
+elif not owns_key:
+    reason = "凶手沒有這扇門的鑰匙。"
+elif tool == "lock" and state.door_locked[door]:
+    reason = "門已經上鎖。"
+elif tool == "unlock" and not state.door_locked[door]:
+    reason = "門已經打開。"
+elif tool == "lock" and state.player_room == door:
+    reason = "主角仍在房間內，規則禁止直接將其鎖在房間裡。"
+else:
+    state.door_locked[door] = tool == "lock" if (
+    not conflict_occurred
+    and arbiter_decision is not None
+    and arbiter_decision.override_action == "unlock_door"
+    and same_room
+    and arbiter_decision.target_id
+):
+    door = arbiter_decision.target_id
+    owns_key = any(
+        item.id in persona.killer_keys and door in item.opens
+        for item in all_items(state, case)
+    )
+    if door in state.door_locked and state.door_locked[door] and owns_key:
+        state.door_locked[door] = False
+0 0 0 0 0
+0 0 1 0 0
+0 1 0 0 0
+0 1 1 0 1
+1 0 0 0 0
+1 0 1 0 0
+1 1 0 0 0
+1 1 1 1 1

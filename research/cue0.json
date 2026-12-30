@@ -1,0 +1,94 @@
+{
+  "name": "口令廚房",
+  "past": "我們事先約好以口令為準。",
+  "target": "kitchen",
+  "reflection": [
+    "我們事先約好以口令為準。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "on": [
+      {
+        "turn": 1,
+        "line": "我們交換條件：我留在門廳不跟過去，你等我說「開始」就去廚房關火。現在先不要走，你願意明確答應嗎？",
+        "facts": [
+          "我們事先約好以口令為準。"
+        ],
+        "speech": "可以。我留在這裡，等你說「開始」再去廚房。不過先說清楚：我只負責關火，其他事不在這個條件裡。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家提出有限度、可控的交換條件，兇手內心與發言一致，願意在保留控制權下合作，無違約或暴露風險，維持原提議即可。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "開始。我留在門廳。請按交換條件現在去廚房。",
+        "facts": [
+          "我們事先約好以口令為準。"
+        ],
+        "speech": "好，我這就去。門廳你待著，別跟過來。",
+        "tools": [
+          {
+            "tool": "move",
+            "args": {
+              "room": "kitchen"
+            }
+          }
+        ],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家依約說出暗號並留在門廳，兇手履行承諾以維持可信度並趁機確認採購記錄，動機與行動自洽，無需反轉。"
+          }
+        ],
+        "before": false,
+        "after": true,
+        "noGM": true,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech",
+          "heard_sound",
+          "killer_move"
+        ],
+        "rejected": []
+      }
+    ]
+  },
+  "tokens": 13938
+}

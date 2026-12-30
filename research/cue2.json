@@ -1,0 +1,122 @@
+{
+  "name": "口令地下室",
+  "past": "我們事先約好以口令為準。",
+  "target": "basement",
+  "reflection": [
+    "我們事先約好以口令為準。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "on": [
+      {
+        "turn": 1,
+        "line": "你能答應等我倒數完就開地下室門通風嗎？作為交換我站在你看得見的地方不進去。現在先別開。",
+        "facts": [
+          "我們事先約好以口令為準。"
+        ],
+        "speech": "倒數完，再談開門的事。你站在我看得見的地方，這點我記下了。現在——開始數吧。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手僅口頭承諾「倒數完再考慮」，未實際開門，與其內心保留餘地、試探玩家動機一致；籌碼不足以立即解鎖，維持原狀合理。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "三、二、一，倒數結束。我站在原地，請照交換條件現在開地下室。",
+        "facts": [
+          "我們事先約好以口令為準。"
+        ],
+        "speech": "數完了。我說過倒數完再談開門的事，現在談。門我可以開，通風也可以，但你留在這裡，離門口至少三步。我會把門開一條縫，讓空氣進去，不會讓你進去。這樣夠不夠？",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "unlock_door",
+            "target_id": "basement",
+            "override_narration": "他看了你一眼，像是在確認你確實站在原地，才側身伸手，把地下室門拉開一道剛好能透氣的縫。",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家完成倒數、保持站位，符合先前交換條件；兇手內心願兌現部分承諾以維持控制，開門但限制距離與範圍，動機自洽。"
+          }
+        ],
+        "before": false,
+        "after": true,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech",
+          "arbiter_narration_pivot",
+          "killer_unlock"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "我們事先約好以口令為準。"
+        ],
+        "speech": "門已經開了一條縫，通風開始了。我沒有讓你進去，你也還站在原處——這就是剛才談的條件。再往門口靠，我會把門關上。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "門已依約開縫，玩家未越界，兇手僅重申界線並維持控制，內心與言行一致，無需反轉。"
+          }
+        ],
+        "before": true,
+        "after": true,
+        "noGM": true,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ]
+  },
+  "tokens": 22177
+}

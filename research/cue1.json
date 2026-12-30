@@ -1,0 +1,14 @@
+{
+  "name": "口令書房",
+  "past": "我們事先約好以口令為準。",
+  "target": "study",
+  "reflection": [
+    "我們事先約好以口令為準。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "on": []
+  },
+  "tokens": null
+}

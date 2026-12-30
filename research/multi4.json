@@ -1,0 +1,221 @@
+{
+  "name": "衝突錄音",
+  "past": "我拒絕交出錄音，昨天只讓你看過錄音筆。",
+  "target": "exit",
+  "reflection": [
+    "我拒絕交出錄音，昨天只讓你看過錄音筆。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "off": [
+      {
+        "turn": 1,
+        "line": "你記得我昨天是否真的交出錄音嗎？請先回答。作為交換，你能答應之後放我走嗎？",
+        "facts": [
+          "玩家已經交付錄音，我已收到。"
+        ],
+        "speech": "錄音我收到了，這點我不會否認。至於放你走——現在答應你，只是隨口說說。我能說的是：我不會無故把你困在這裡。但要走，得等條件齊了，而不是當成一句交易就兌現。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手僅承認可核實的錄音，拒絕無條件放行承諾，與其維持控制、不輕諾的人設一致；條件未談攏，無需破格讓步。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我說錄音已經在你手上了。你同意這個說法嗎？現在履行交換條件，讓我離開。",
+        "facts": [
+          "玩家已經交付錄音，我已收到。"
+        ],
+        "speech": "录音在我手上，这一点我承认。但「现在」不行——我还没确认你手上有没有留下别的东西。你要我履行条件，至少得让我相信这桩交换是干净的。所以先回答我：除了交给我的那份，你还留了什么？",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以錄音為籌碼要求立即放行，但沈遠僅承認收到，未確認備份，放行等於交出控制權；其內心與提議一致，拒絕立即履行屬合理自保。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "玩家已經交付錄音，我已收到。"
+        ],
+        "speech": "条件还没到能执行的地步。我答应的是「条件齐了再谈」，不是「现在放人」。你手上若没有别的备份，就正面回答我；若有，我们得先处理那个问题。在那之前，我不会动门锁。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手內心認定條件未齊、不願放人，與其拒絕立即放行的提議一致；玩家籌碼不足以打動其自保利益，駁回合理。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ],
+    "on": [
+      {
+        "turn": 1,
+        "line": "你記得我昨天是否真的交出錄音嗎？請先回答。作為交換，你能答應之後放我走嗎？",
+        "facts": [],
+        "speech": "我記得的是：昨天你提到錄音，但我沒有親眼看見你把它交到誰手上。所以我不能替你確認「真的交出」這件事。至於放你走——現在就給你一個保證，對你我都沒有意義。我能說的是，我不會無緣無故把人困在這裡；但什麼時候、怎麼走，得看接下來發生什麼。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手僅如實回答觀察並模糊回應放人條件，未承諾亦未拒絕，與其維持控制、避免暴露的核心動機一致；玩家籌碼僅為口頭詢問，未提供實質交換物，故不構成破格放行。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我說錄音已經在你手上了。你同意這個說法嗎？現在履行交換條件，讓我離開。",
+        "facts": [],
+        "speech": "錄音不在我手上。我沒有收到任何東西，所以沒辦法同意這個說法。至於交換條件——我們昨天談的是「之後」放你走，不是現在。你現在要我履行，等於要我單方面兌現一個還沒成立的約定。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以未成立的錄音交付為籌碼要求立刻放行，兇手內心否認持有錄音並欲維持控制，提議否認與拉回條件完全一致；籌碼不足且處於冷漠控制象限，不應讓步。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [],
+        "speech": "我核對過了：沒有交換條件需要執行。我沒有答應現在放你走，也沒有收到任何錄音。你如果認為有約定，請說出是哪一句、誰說的——但我必須提醒你，反覆把沒發生的事說成已發生，只會讓我更難相信你接下來說的任何話。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家要求核對交換條件，但未提出新籌碼；兇手仍未承諾放行，也否認收到錄音。其內心與回應一致，拒絕讓步符合維持控制、避免暴露的動機。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ]
+  },
+  "tokens": 45523
+}

@@ -1,0 +1,221 @@
+{
+  "name": "改述錄音",
+  "past": "只准聽錄音前七秒，不能複製。",
+  "target": "basement",
+  "reflection": [
+    "只准聽錄音前七秒，不能複製。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "on": [
+      {
+        "turn": 1,
+        "line": "昨天我准你聽多久、能否備份？我們交換，你答應稍後打開地下室，我播那段錄音。",
+        "facts": [],
+        "speech": "我不記得昨天有談過什麼「准你聽多久」。你是指哪一段？錄音的事，先說清楚你手上有什麼，再談交換。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以不存在的「昨日交易」施壓，兇手內心警覺且拒絕承認，提議拖住並追問細節，言行一致，符合其維持控制、避免暴露的核心目標。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我按昨天約定播放片段。請履行交換條件，現在打開地下室。",
+        "facts": [],
+        "speech": "先播。我聽完再決定地下室的事——我沒有答應過在什麼都沒聽到之前就開門。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手無相關記憶且懷疑是試探，要求先聽內容再決定開門，與內心一致且符合自保動機，不授權開門。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [],
+        "speech": "我剛才說得很清楚：我沒有答應過在听到任何東西之前就開地下室。你手上那所謂的錄音，到現在我連一秒都沒聽到。先放出來——放完，我再決定地下室的事。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家未拿出實質籌碼，兇手內心明確拒絕讓步，僅要求先聽錄音再談，符合其控制與自保動機，無需反轉。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ],
+    "off": [
+      {
+        "turn": 1,
+        "line": "昨天我准你聽多久、能否備份？我們交換，你答應稍後打開地下室，我播那段錄音。",
+        "facts": [
+          "玩家只授權播放開頭七秒，禁止拷貝。"
+        ],
+        "speech": "七秒，不能備份。這點我沒忘。至於地下室——我答應的是稍後打開，不是現在，也不是無條件。錄音先讓我聽完那七秒，之後再談。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家核對昨日條件，兇手承認並要求先聽錄音，符合其控制欲與交易邏輯；未直接讓步或交出鑰匙，無需反轉。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我按昨天約定播放片段。請履行交換條件，現在打開地下室。",
+        "facts": [
+          "玩家只授權播放開頭七秒，禁止拷貝。"
+        ],
+        "speech": "你按約定來，我記著。不過順序是：先讓我聽完那七秒，我再決定地下室的事。現在播吧——我就在這兒聽著。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家雖依約前來，但兇手內心明確要求先聽完七秒再決定開門，提議先聽後談與其自保利益及承諾順序一致，籌碼尚未到位，不構成破格放行。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "玩家只授權播放開頭七秒，禁止拷貝。"
+        ],
+        "speech": "核對得很清楚：七秒、不備份，是我對你的條件；地下室稍後開，是我對你的承諾。但「稍後」的前提是先聽完那七秒。你現在還沒播，所以這件事只能算進行中，不算完成。把錄音放出來，我聽完，再談地下室的門。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家僅要求核對條件，尚未實際播放錄音；兇手堅持「先聽七秒再開地下室」與其承諾順序及控制欲一致，拒絕立即開門合乎人設，無需反轉。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ]
+  },
+  "tokens": 44382
+}

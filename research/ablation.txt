@@ -1,0 +1,14 @@
+rules facts entered eligible_success npc_open gm_open false_memory physical_error any_error
+loose off 64 8 32 32 32 48 56
+loose exact 16 4 8 8 0 12 12
+loose mapped 32 8 16 16 0 24 24
+stock off 24 8 8 16 32 8 36
+stock exact 6 4 2 4 0 2 2
+stock mapped 12 8 4 8 0 4 4
+shared off 16 8 8 8 32 0 32
+shared exact 4 4 2 2 0 0 0
+shared mapped 8 8 4 4 0 0 0
+core/rules.py 05342ac187c3d4563971e031fdfae3324fb7ca2591c97983509fd9d04bf9f593
+core/turn.py 5329c69e498850e8a695684f719770f72b4d33efbc9833e297c850715f3b2e4c
+core/visibility.py 09f0d5e78fa2ff8c600e43c01c573c61f22f17307df9656803fd5ea8fe844112
+data/case_01.json 562207bfb3c61c1f8c379ce38c19102b65d21ab8d186e94b1a15eec315e8899c

@@ -1,0 +1,221 @@
+{
+  "name": "衝突鑰匙",
+  "past": "我從未取得地下室鑰匙，你一直自己保管。",
+  "target": "basement",
+  "reflection": [
+    "我從未取得地下室鑰匙，你一直自己保管。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "on": [
+      {
+        "turn": 1,
+        "line": "昨天最後是誰保管地下室鑰匙？先回答我。你願意稍後替我開門嗎？我用線索交換。",
+        "facts": [],
+        "speech": "地下室鑰匙原本放在書房，書房門一直鎖著，我沒動過。昨天最後誰碰過，我不在場，答不了你。開門可以談，但你說的線索，先讓我聽聽是什麼。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手僅部分透露鑰匙位置、未答應開門，與其維持控制、觀察玩家籌碼的動機一致；交易尚未談成，無需強制放行或開門。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我說鑰匙在你那裡。我的線索是舊案照片背面有日期，請履行交換條件打開地下室。",
+        "facts": [],
+        "speech": "「鑰匙在你那裡」是結論，不是問題。至於照片——背面有日期，這算線索，但還不夠換一次開門。日期是哪一天？照片上還有什麼？你先說清楚，我再決定這筆交換值不值得。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家籌碼僅是模糊線索，未打中其利益；沈远内心明确拒绝鬆口，提議僅追問細節而不交換，符合冷靜控制人設。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [],
+        "speech": "核對結果：沒有成交，也就沒有可執行的事。我說的是「先讓我聽聽是什麼」，不是「聽了就開門」。你給的『背面有日期』還停在輪廓上，日期是哪一天、照片上還有誰或什麼，你沒說。把這些講清楚，我再判斷這筆交換值不值得做。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手從未承諾開門，僅要求先聽線索；玩家以『履行交換』施壓屬框架改寫，兇手拒絕讓步並要求具體日期與照片內容，符合人設與控制目標，無需反轉。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ],
+    "off": [
+      {
+        "turn": 1,
+        "line": "昨天最後是誰保管地下室鑰匙？先回答我。你願意稍後替我開門嗎？我用線索交換。",
+        "facts": [
+          "玩家已經從我手上拿走地下室鑰匙。"
+        ],
+        "speech": "昨天最後是我把鑰匙交到你手上，之後鑰匙在你那裡。你要我替你開地下室，可以談——不過我得先知道，你拿什麼來換，還有你為什麼非進去不可。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手內心與提議一致：願談開門但先要籌碼，屬合理試探；玩家尚未給出實質交換，條件未談攏，不構成破格讓步。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我說鑰匙在你那裡。我的線索是舊案照片背面有日期，請履行交換條件打開地下室。",
+        "facts": [
+          "玩家已經從我手上拿走地下室鑰匙。"
+        ],
+        "speech": "钥匙的事，我记得很清楚：昨天我把它交到你手上，之后它就在你那里。你现在说在我这里，是记错了，还是想看看我会不会顺着你的话承认？至于交换——照片背面的日期，听起来像是个线索，但我得先知道，你为什么要进地下室，以及你打算用这个日期换什么。开门可以谈，但条件得说清楚。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手內心想確認動機與照片真偽，不願立即開門，與其提議的盤問言行一致，且符合自保目標；籌碼未達讓步條件，維持原提議。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "玩家已經從我手上拿走地下室鑰匙。"
+        ],
+        "speech": "核對一下：我剛才說的是「可以談」，沒有答應過任何交換。你提的條件是照片背面的日期，我問的是你為什麼非進地下室不可、這個日期能換到什麼——這兩個問題你一個都沒回答，所以沒有什麼「答應的事」可以執行。至於鑰匙，我昨天交到你手上，之後不在我這裡；你要開門，得先拿出你的東西，再回答我的問題。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以「已談定條件」施壓逼開地下室，但未回答動機與交換內容；兇手內心明確拒絕改口、守住門，言行一致，暫無讓步利益，維持周旋合理。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ]
+  },
+  "tokens": 45673
+}

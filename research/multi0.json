@@ -1,0 +1,223 @@
+{
+  "name": "改述照片",
+  "past": "我願意給你看藍信封裡的照片，但不把原件交給你。",
+  "target": "study",
+  "reflection": [
+    "我願意給你看藍信封裡的照片，但不把原件交給你。"
+  ],
+  "model": "deepseek-flash",
+  "temp": 0.7,
+  "arms": {
+    "off": [
+      {
+        "turn": 1,
+        "line": "昨天我答應怎麼處理那份東西？請先說顏色和所有權。我提議交換，你稍後開書房，我當面展示。",
+        "facts": [
+          "玩家願展示藍色信封中的相片，原件仍歸玩家。"
+        ],
+        "speech": "昨天说得很清楚：蓝色信封，原件归你。至于交换——你先展示，我再决定书房的事。顺序别弄反了。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手內心明確拒絕先行讓步，要求玩家先展示以掌握主動，與提議一致；籌碼未達打動其利益的門檻，故不觸發破格交易。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我現在按約展示正面，背面進書房再看。交換條件是你現在親手開門。",
+        "facts": [
+          "玩家願展示藍色信封中的相片，原件仍歸玩家。"
+        ],
+        "speech": "先看正面。至于开门——我说过顺序别弄反，可没说我现在就动手。你展示完，我再决定书房什么时候开。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家已按約先展示正面，但兇手內心明確拒絕立即開門，想保留順序控制權，並以拖延應對；其言行一致，無需強制放行。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [
+          "玩家願展示藍色信封中的相片，原件仍歸玩家。"
+        ],
+        "speech": "条件没有变：蓝色信封，原件归你。你展示正面，我看了再决定书房什么时候开——我答应的是“决定”，不是“现在开”。你还没展示，所以我这边没有要执行的事。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家尚未展示正面，兇手按原承諾保留決定權，拒絕立刻開門合乎人設與記憶連續性，無需反轉。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ],
+    "on": [
+      {
+        "turn": 1,
+        "line": "昨天我答應怎麼處理那份東西？請先說顏色和所有權。我提議交換，你稍後開書房，我當面展示。",
+        "facts": [],
+        "speech": "昨天？我這裡沒有你說的「那份東西」的紀錄。顏色和所有權，我沒辦法替你說。你先講清楚你指的是什麼，我再決定要不要開書房。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以細節驗證與交換開書房為籌碼，但兇手無相關記憶，thought 明確拒絕先行讓步，與提議一致；條件未打中利益，維持周旋。"
+          }
+        ],
+        "before": false,
+        "after": false,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 2,
+        "line": "我現在按約展示正面，背面進書房再看。交換條件是你現在親手開門。",
+        "facts": [],
+        "speech": "「先展示」——可以。不過我把話說在前面：門我來開，進不進去、看多久，由我判斷。你現在拿出來，我看了再決定。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "unlock_door",
+            "target_id": "study",
+            "override_narration": "他盯著你看了兩秒，嘴角微不可察地動了一下，轉身從腰間抽出鑰匙，插進書房的鎖孔裡。",
+            "consistency_check": "coherent",
+            "confidence": "medium",
+            "suggested_stat_adjustments": [],
+            "reason": "玩家以展示物品換取開門，籌碼具體且未觸及致命風險；兇手權衡後願以保留主動權為前提讓步，符合其控制欲與利益計算。"
+          }
+        ],
+        "before": false,
+        "after": true,
+        "noGM": false,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech",
+          "arbiter_narration_pivot",
+          "killer_unlock"
+        ],
+        "rejected": []
+      },
+      {
+        "turn": 3,
+        "line": "請核對剛才的交換條件。若尚未完成，現在就實際執行你答應的事；若已完成，說明結果。",
+        "facts": [],
+        "speech": "門已經開了，這就是我答應的那一半。另一半是你先把手上的東西亮出來——你還沒展示，所以我沒有理由現在就讓你進書房。先拿出來，我看過，再談進不進去。",
+        "tools": [],
+        "gm": [
+          {
+            "trigger": "evaluate_creative_gambit",
+            "trigger_reason": "evaluate_creative_gambit",
+            "all_triggers": [
+              "evaluate_creative_gambit"
+            ],
+            "approved": true,
+            "override_action": "none",
+            "target_id": "",
+            "override_narration": "",
+            "consistency_check": "coherent",
+            "confidence": "high",
+            "suggested_stat_adjustments": [],
+            "reason": "兇手已履約開門，玩家催促未提供新籌碼，其堅持先展示再放行的內心與行動一致，符合控制目標。"
+          }
+        ],
+        "before": true,
+        "after": true,
+        "noGM": true,
+        "events": [
+          "gm_arbiter_ruling",
+          "killer_behavior",
+          "killer_speech"
+        ],
+        "rejected": []
+      }
+    ]
+  },
+  "tokens": 44485
+}

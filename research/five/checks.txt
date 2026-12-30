@@ -1,0 +1,8 @@
+low ongoing False None
+remote ongoing False None
+blocked ongoing False None
+no_defense dead False killer_attempted_kill
+defense ongoing True None
+gm dead False killer_attempted_kill
+escalation dead False killer_attempted_kill
+memory ok
