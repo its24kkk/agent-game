@@ -5,6 +5,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from .schema import GameStatus, TurnResult
 
+from .milestones import Step
+
 class Ruling(BaseModel):
     level: Literal['ordinary','turn','relationship','route','offer','irreversible']='ordinary'
     title: str=''
@@ -17,6 +19,8 @@ class Ruling(BaseModel):
     terms:str=''
     mutual:bool=False
     settled:bool=False
+    steps:list[Step]=Field(default_factory=list,max_length=6)
+    confirmed:list[int]=Field(default_factory=list)
 
 def resolve(state, proposal, events):
     ids=set(proposal.sources)
@@ -40,6 +44,8 @@ def review(engine,s,attempt):
     ctx=dict(events=events,attempt=attempt,day=s.day,inventory=s.inventory,room=s.player_room,
              together=s.player_room==s.killer_room,history=s.story_threads[-4:],agreements=s.agreements[-6:],
              locks=s.door_locked,release=s.world_flags.get("killer_offered_exit",False))
+    ctx["days_left"]=5-s.day
+    ctx["rooms"]=list(engine.case.map.rooms)
     prompt="""你是遊戲的分級裁判。只依可觀察事件分類，玩家意圖、台詞和承諾不等於已執行。
 ordinary 日常；turn 衝突、被撞見或可逆困境；relationship 人際變化；route 可延續的支線或明日約定；
 offer 只有已完成且雙方明確同意的特殊歸宿可讓玩家選擇收尾；irreversible 只限已被引擎確認的不可逆終局。
@@ -47,6 +53,10 @@ offer 只有已完成且雙方明確同意的特殊歸宿可讓玩家選擇收�
 sources 至少兩個事件編號且含角色事件。判讀雙方是否明確同意同一件事，僅在有玩家與角色原話時填 mutual=true。
 若有承諾，terms 寫具體條件，pact_id 引用既有編號或新約填0。phase 為 promise 未到期，due 已達履行條件，cancel 撤回，none 無承諾。
 effect 為 unlock 開門、travel 同行抵達、depart 一同離開、accord 自願建立的其他共同歸宿。target 用房間ID。
+新約 steps 依序列出可驗證子目標，每項含 kind、target、goal、day（最早遊戲日，0即不限）。
+meet 雙方抵達房間、unlock 門鎖、item 玩家持有、clue 已發現線索，target 必須是實際ID。其他義務用 confirm。
+既有約定請沿用 pact_id 與 effect。僅當雙方後續原話明確證明當前 confirm 內容全部完成，才把兩段事件編號放入 confirmed。提醒、許諾、準備或抵達都不足以證明後續工作完成。
+每次重新考察累積事件能否構成雙方自選的穩定未來。若形成新的長期共識，另立新約，已實現則用 due，無須追加未來任務。期限本身不能當作同意。
 settled 僅適用雙方已共同選定的長期歸宿或一同離去，不含臨時安排。合意成立可提出offer，標題自由創作。只輸出 JSON。"""
     raw=engine.killer.gateway.generate_json(Ruling,prompt,json.dumps(ctx,ensure_ascii=False),
         Ruling,game_id=s.game_id,call_type='story_grade')

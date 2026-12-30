@@ -119,3 +119,59 @@ def test_counter_rolls(setup,monkeypatch):
   outcomes.add(r.state.status)
   assert r.state.world_flags['npc_dead']==(r.state.status==GameStatus.SPECIAL)
  assert outcomes=={GameStatus.DEAD,GameStatus.SPECIAL}
+
+def test_visit_requires_new_evidence(setup,monkeypatch):
+    e,s=setup
+    s.player_room=s.killer_room='hall'
+    ids=[x.sequence for x in s.events[-2:]]
+    v=Ruling(level='route',effect='travel',target='hall',title='探病',terms='一起見病人',
+             mutual=True,phase='due',sources=ids,reason='約定')
+    monkeypatch.setattr(e.killer.gateway,'generate_json',lambda *a,**kw:v)
+    e.review_story(s,[])
+    p=s.agreements[0]
+    assert p['status']=='due' and 'at' in p['steps'][0] and 'at' not in p['steps'][1]
+    v.pact_id=1
+    v.confirmed=ids
+    e.review_story(s,[])
+    assert p['status']=='due'
+    e._record(s,'player','player_talk','已見到病人',player=True,killer=True)
+    v.sources=[ids[-1],s.events[-1].sequence]
+    v.confirmed=v.sources
+    e.review_story(s,[])
+    assert p['status']=='due'
+    e._record(s,'killer','killer_speech','我們都已見過病人了',player=True,killer=True)
+    v.sources=[x.sequence for x in s.events[-2:]]
+    v.confirmed=v.sources
+    e.review_story(s,[])
+    assert p['status']=='fulfilled' and p['steps'][1]['evidence']==v.sources
+
+def test_order_time_and_save(setup):
+    from core.consequence import sync
+    e,s=setup
+    s.agreements=[dict(status='due',effect='accord',target='',steps=[
+        dict(kind='item',target='key',day=2),dict(kind='clue',target='memo',day=1)],created_at=0)]
+    s.inventory.append('key')
+    sync(s,e.case,e.persona)
+    assert 'at' not in s.agreements[0]['steps'][0]
+    s.day=2
+    sync(s,e.case,e.persona)
+    s=type(s).model_validate_json(s.model_dump_json())
+    assert s.agreements[0]['status']=='due' and 'at' in s.agreements[0]['steps'][0]
+    s.inventory.remove('key')
+    s.discovered_clues.append('memo')
+    sync(s,e.case,e.persona)
+    assert s.agreements[0]['status']=='fulfilled'
+
+def test_unrelated_lock_and_cancel(setup):
+    from core.consequence import sync
+    e,s=setup
+    s.killer_room=s.player_room='hall'
+    s.door_locked['study']=True
+    s.agreements=[dict(status='due',effect='travel',target='hall',created_at=0,
+                       steps=[dict(kind='unlock',target='study',day=1)])]
+    sync(s,e.case,e.persona)
+    assert s.door_locked['study'] and s.agreements[0]['status']=='due'
+    s.agreements[0]['status']='cancelled'
+    s.door_locked['study']=False
+    sync(s,e.case,e.persona)
+    assert 'at' not in s.agreements[0]['steps'][0]

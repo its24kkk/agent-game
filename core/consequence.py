@@ -23,6 +23,8 @@ def unlock(s,case,persona,door):
     _event(s,'killer','pact_unlock',f'沈遠已實際解開門鎖：{door}。',player=True,killer=True,details={'door':door})
     return True
 
+from .milestones import plan,advance
+
 def sync(s,case,persona):
     if s.status!=GameStatus.ONGOING or s.escape_pending or s.escape_chance:return
     if s.world_flags.get('killer_offered_exit') and s.player_room==s.killer_room:
@@ -30,6 +32,11 @@ def sync(s,case,persona):
     for p in s.agreements:
         if p['status']!='due':continue
         kind,target=p['effect'],p['target']
+        if 'steps' in p:
+            if not advance(p,s,case,persona,unlock):continue
+            if kind!='depart':
+                p.update(status='fulfilled',verified_at=len(s.events))
+                continue
         if kind=='unlock':
             ok=s.player_room==s.killer_room and unlock(s,case,persona,target)
         elif kind=='travel':
@@ -63,6 +70,7 @@ def apply_pact(e,s,v,row,events):
         if v.effect=='travel' and v.target not in e.case.map.rooms:return
         p=dict(id=len(s.agreements)+1,terms=v.terms[:180],sources=sorted(ids),effect=v.effect,
                target=v.target,status='pending',title=row['title'],day=s.day)
+        plan(p,v,s)
         s.agreements.append(p)
     row['agreement']=p['id']
     if v.phase=='due':
@@ -70,7 +78,9 @@ def apply_pact(e,s,v,row,events):
                 and not s.escape_chance and s.cognition_stage.value!='exposed'):
             s.world_flags['killer_offered_exit']=True
         p.update(status='due',proof=sorted(ids))
-        if p['effect']=='accord':
+        if 'steps' in p:
+            advance(p,s,e.case,e.persona,unlock,ids.intersection(v.confirmed))
+        elif p['effect']=='accord':
             p.update(status='fulfilled',verified_at=max(ids))
         sync(s,e.case,e.persona)
     row['pact_state']=p['status']

@@ -130,7 +130,7 @@ def killer_view(state: GameState, case: CaseData, persona: dict[str, Any], trigg
         "structured_memories": select_memories_for_view(state.structured_memories),
         "known_facts": state.known_facts[-10:],
         "agreements": state.agreements[-6:],
-        "commitment_rule":"依據承諾狀態與當前門鎖決定行動。未完成須使用工具，未完成前不得聲稱已完成。",
+        "commitment_rule":"五日內依自身動機主動推進或拒絕提議，避免反覆拖延。依序處理約定中尚無 at 的步驟，完成後如實告知對方。若已決定未來，清楚表達立場。未完成須使用工具，未完成前不得聲稱已完成。",
         **({"shared_story_context":[t for t in state.story_threads[-4:] if set(t["sources"]) <= {x.sequence for x in state.events if x.visible_to_killer}]} if state.story_threads else {}),
         "recent_conversation": conversation,
         "visible_events": visible_events,

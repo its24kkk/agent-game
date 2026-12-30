@@ -123,7 +123,7 @@ class GameEngine:
                 from .consequence import sync
                 sync(s,self.case,self.persona)
                 s.story_offer = None
-                if self.killer.gateway.provider and (action.action in {"talk","social","confront","freeform"} or s.slot==Slot.EVENING):
+                if self.killer.gateway.provider and (action.action in {"talk","social","confront","freeform"} or s.slot==Slot.EVENING or any(p["status"] in ("pending","due","ready") for p in s.agreements)):
                     self.review_story(s,[action.action,action.text,result.player_message[:180]])
                 elif s.story_reviews or s.agreements:
                     self.store.save_snapshot(s)

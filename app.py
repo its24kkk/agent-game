@@ -84,6 +84,8 @@ def render(state_data):
         for pact in state.agreements[-4:]:
             phase={"pending":"待履行","due":"待核驗","fulfilled":"已履行","ready":"待確認","accepted":"已接受","cancelled":"已撤回"}.get(pact["status"],"未定")
             lines.append(f"{phase} · {pact['terms']}")
+            for step in pact.get("steps",[]):
+                lines.append(("✓ " if "at" in step else "○ ")+step["goal"])
     if state.world_flags.get("killer_offered_exit"):
         lines.append("已獲放行 · 正門"+("仍鎖住" if state.door_locked.get("exit") else "已解鎖"))
     if state.story_threads:
